@@ -1,0 +1,6 @@
+{
+  "name": "FA Fra Filip Grabovac",
+  "description": "Offizielle dreisprachige Website des kroatischen Folklorevereins FA Fra Filip Grabovac – Tanzgruppen, Tambura-Orchester, Trachten, Termine und Probetraining.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

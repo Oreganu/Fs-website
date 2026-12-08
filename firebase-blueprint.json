@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "Event": {
+      "title": "Event",
+      "description": "Public folklore performance, festival appearance, rehearsal, or club celebration.",
+      "type": "object",
+      "properties": {
+        "titleDe": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "titleHr": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "descriptionDe": { "type": "string", "maxLength": 1500 },
+        "descriptionHr": { "type": "string", "maxLength": 1500 },
+        "descriptionEn": { "type": "string", "maxLength": 1500 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "time": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["performance", "festival", "rehearsal", "celebration"] },
+        "published": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "titleDe",
+        "titleHr",
+        "titleEn",
+        "descriptionDe",
+        "descriptionHr",
+        "descriptionEn",
+        "date",
+        "time",
+        "location",
+        "category",
+        "published",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NewsPost": {
+      "title": "NewsPost",
+      "description": "Multilingual club news, festival reports, and cultural announcements.",
+      "type": "object",
+      "properties": {
+        "titleDe": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleHr": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "summaryDe": { "type": "string", "maxLength": 1500 },
+        "summaryHr": { "type": "string", "maxLength": 1500 },
+        "summaryEn": { "type": "string", "maxLength": 1500 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "category": { "type": "string", "enum": ["announcement", "report", "heritage"] },
+        "published": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "titleDe",
+        "titleHr",
+        "titleEn",
+        "summaryDe",
+        "summaryHr",
+        "summaryEn",
+        "date",
+        "category",
+        "published",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Stage photography, traditional Croatian folk costume archive items, and rehearsal moments.",
+      "type": "object",
+      "properties": {
+        "titleDe": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "titleHr": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "captionDe": { "type": "string", "maxLength": 600 },
+        "captionHr": { "type": "string", "maxLength": 600 },
+        "captionEn": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["stage", "costumes", "rehearsal"] },
+        "region": { "type": "string", "maxLength": 100 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "year": { "type": "string", "maxLength": 20 },
+        "published": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "titleDe",
+        "titleHr",
+        "titleEn",
+        "captionDe",
+        "captionHr",
+        "captionEn",
+        "category",
+        "region",
+        "imageUrl",
+        "year",
+        "published",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Membership / trial practice application or general contact message containing visitor PII.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["trial", "contact"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "phone": { "type": "string", "maxLength": 50 },
+        "group": { "type": "string", "enum": ["children", "youth", "adults", "tambura", "general"] },
+        "preferredDate": { "type": "string", "maxLength": 40 },
+        "message": { "type": "string", "minLength": 3, "maxLength": 2000 },
+        "language": { "type": "string", "enum": ["de", "hr", "en"] },
+        "status": { "type": "string", "enum": ["new", "contacted", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "type",
+        "name",
+        "email",
+        "phone",
+        "group",
+        "preferredDate",
+        "message",
+        "language",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Club address, contact information, social link, and rehearsal schedule managed by the board.",
+      "type": "object",
+      "properties": {
+        "clubName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "phone": { "type": "string", "maxLength": 60 },
+        "instagramUrl": { "type": "string", "maxLength": 240 },
+        "rehearsalScheduleDe": { "type": "string", "maxLength": 400 },
+        "rehearsalScheduleHr": { "type": "string", "maxLength": 400 },
+        "rehearsalScheduleEn": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clubName",
+        "city",
+        "address",
+        "email",
+        "phone",
+        "instagramUrl",
+        "rehearsalScheduleDe",
+        "rehearsalScheduleHr",
+        "rehearsalScheduleEn",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized board member account UID with club management access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedBy", "createdAt"]
+    },
+    "BoardInvite": {
+      "title": "BoardInvite",
+      "description": "Email-keyed board invitation allowing pre-authorized Google accounts to access the board dashboard.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Public folklore events and performances; readable when published or by board admins."
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsPost" },
+      "description": "Club announcements and cultural reports; readable when published or by board admins."
+    },
+    "/gallery/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Gallery photographs and traditional costume descriptions; readable when published or by board admins."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Visitor trial-training and contact requests (PII); public create-only, board admin read/update/delete."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Club operational settings (main doc); public get, board admin write."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Board administrator UIDs; board admin read/write only."
+    },
+    "/boardInvites/{email}": {
+      "schema": { "$ref": "#/entities/BoardInvite" },
+      "description": "Invited board emails; board admin read/write only."
+    }
+  }
+}
