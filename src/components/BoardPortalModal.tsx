@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  linkWithPopup,
+  signInAnonymously,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   Check,
   Database,
+  KeyRound,
   LogIn,
   LogOut,
   Pencil,
   Plus,
   Trash2,
+  UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -21,12 +29,15 @@ import {
   TAMBURA_IMAGE,
 } from '../data/defaultContent';
 import {
+  addAdminMemberByUid,
   addBoardInvite,
+  deleteAdminMember,
   deleteBoardInvite,
   deleteEventAdmin,
   deleteGalleryAdmin,
   deleteInquiryAdmin,
   deleteNewsAdmin,
+  fetchAdminMembers,
   fetchAllEventsAdmin,
   fetchAllGalleryAdmin,
   fetchAllNewsAdmin,
@@ -40,6 +51,7 @@ import {
   updateInquiryStatus,
 } from '../services/firestoreService';
 import type {
+  AdminMember,
   BoardInvite,
   EventCategory,
   EventItem,
@@ -52,7 +64,11 @@ import type {
   NewsItem,
   SiteSettings,
 } from '../types/club';
-import { formatDateForLanguage, getLocalizedField } from '../utils/clubLogic';
+import {
+  formatDateForLanguage,
+  getLocalizedField,
+  mapAuthErrorToMessage,
+} from '../utils/clubLogic';
 
 interface BoardPortalModalProps {
   open: boolean;
@@ -93,6 +109,7 @@ export function BoardPortalModal({
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [invites, setInvites] = useState<BoardInvite[]>([]);
+  const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [authError, setAuthError] = useState('');
@@ -150,6 +167,8 @@ export function BoardPortalModal({
   const [settingsForm, setSettingsForm] = useState<SiteSettings>(settings);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
+  const [adminUidInput, setAdminUidInput] = useState('');
+  const [adminUidName, setAdminUidName] = useState('');
   const [seeding, setSeeding] = useState(false);
 
   useEffect(() => {
@@ -160,18 +179,20 @@ export function BoardPortalModal({
     if (!user || !isAdmin) return;
     setLoading(true);
     try {
-      const [evList, newsList, galList, inqList, invList] = await Promise.all([
+      const [evList, newsList, galList, inqList, invList, memberList] = await Promise.all([
         fetchAllEventsAdmin(),
         fetchAllNewsAdmin(),
         fetchAllGalleryAdmin(),
         fetchInquiriesAdmin(),
         fetchBoardInvites(),
+        fetchAdminMembers(),
       ]);
       setEvents(evList);
       setNews(newsList);
       setGallery(galList);
       setInquiries(inqList);
       setInvites(invList);
+      setAdminMembers(memberList);
     } finally {
       setLoading(false);
     }
@@ -199,11 +220,31 @@ export function BoardPortalModal({
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Anmeldung fehlgeschlagen.');
+      setAuthError(mapAuthErrorToMessage(error, language));
+    }
+  };
+
+  const handleAnonymousSignIn = async () => {
+    setAuthError('');
+    try {
+      await signInAnonymously(auth);
+    } catch (error) {
+      setAuthError(mapAuthErrorToMessage(error, language));
+    }
+  };
+
+  const handleLinkGoogle = async () => {
+    if (!auth.currentUser) return;
+    setAuthError('');
+    try {
+      await linkWithPopup(auth.currentUser, googleProvider);
+    } catch (error) {
+      setAuthError(mapAuthErrorToMessage(error, language));
     }
   };
 
   const handleSignOut = async () => {
+    setAuthError('');
     await signOut(auth);
   };
 
@@ -263,6 +304,15 @@ export function BoardPortalModal({
     await loadAdminData();
   };
 
+  const handleAddAdminUid = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminUidInput.trim()) return;
+    await addAdminMemberByUid(adminUidInput, adminUidName);
+    setAdminUidInput('');
+    setAdminUidName('');
+    await loadAdminData();
+  };
+
   return (
     <div
       role="dialog"
@@ -305,28 +355,77 @@ export function BoardPortalModal({
             <div className="max-w-md mx-auto py-10 text-center space-y-5">
               <p className="text-sm text-[#5C554E] leading-relaxed">{t.signInPrompt}</p>
               {authError && (
-                <p className="text-xs text-[#9E1B24]" role="alert">
+                <p
+                  className="text-xs text-[#9E1B24] bg-[#9E1B24]/5 border border-[#9E1B24]/25 rounded-lg p-3 text-left"
+                  role="alert"
+                >
                   {authError}
                 </p>
               )}
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#9E1B24] rounded-lg hover:bg-[#82151D] transition-colors cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>{t.signInBtn}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#9E1B24] rounded-lg hover:bg-[#82151D] transition-colors cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>{t.signInBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAnonymousSignIn}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#1A1816] bg-white border border-[#E4DDD3] rounded-lg hover:border-[#9E1B24] hover:text-[#9E1B24] transition-colors cursor-pointer"
+                >
+                  <UserCheck className="w-4 h-4" aria-hidden="true" />
+                  <span>{t.anonSignInBtn}</span>
+                </button>
+              </div>
             </div>
           ) : !isAdmin ? (
-            <div className="max-w-lg mx-auto py-8 bg-white border border-[#E4DDD3] rounded-xl p-6 space-y-3">
+            <div className="max-w-lg mx-auto py-8 bg-white border border-[#E4DDD3] rounded-xl p-6 space-y-4">
               <h3 className="font-serif text-2xl font-semibold text-[#9E1B24]">
-                {t.noAccessTitle}
+                {user.isAnonymous ? t.anonSessionTitle : t.noAccessTitle}
               </h3>
-              <p className="text-sm text-[#5C554E] leading-relaxed">{t.noAccessBody}</p>
-              <p className="text-xs font-mono text-[#1A1816] bg-[#FAF8F5] px-3 py-2 rounded-lg border border-[#E4DDD3]">
-                {user.email}
+              <p className="text-sm text-[#5C554E] leading-relaxed">
+                {user.isAnonymous ? t.anonSessionBody : t.noAccessBody}
               </p>
+              <div className="space-y-1">
+                {user.isAnonymous && (
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C554E]">
+                    {t.anonUidLabel}
+                  </p>
+                )}
+                <p className="text-xs font-mono text-[#1A1816] bg-[#FAF8F5] px-3 py-2 rounded-lg border border-[#E4DDD3] break-all">
+                  {user.isAnonymous ? user.uid : user.email}
+                </p>
+              </div>
+              {authError && (
+                <p
+                  className="text-xs text-[#9E1B24] bg-[#9E1B24]/5 border border-[#9E1B24]/25 rounded-lg p-3"
+                  role="alert"
+                >
+                  {authError}
+                </p>
+              )}
+              {user.isAnonymous && (
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleLinkGoogle}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#9E1B24] rounded-lg hover:bg-[#82151D] transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t.linkGoogleBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1A1816] bg-[#FAF8F5] border border-[#E4DDD3] rounded-lg hover:border-[#9E1B24] transition-colors cursor-pointer"
+                  >
+                    <span>{t.signInBtn}</span>
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -1296,6 +1395,68 @@ export function BoardPortalModal({
                                 await loadAdminData();
                               }}
                               className="p-1.5 text-[#9E1B24] hover:bg-[#9E1B24]/5 rounded cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* UID Authorizations (including anonymous / shared club devices) */}
+                  <div className="p-5 bg-white border border-[#E4DDD3] rounded-xl space-y-4">
+                    <h3 className="font-serif text-xl font-semibold text-[#1A1816] flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-[#9E1B24]" aria-hidden="true" />
+                      <span>{t.uidInviteTitle}</span>
+                    </h3>
+
+                    <form onSubmit={handleAddAdminUid} className="flex flex-wrap gap-3">
+                      <input
+                        required
+                        minLength={6}
+                        placeholder={t.uidLabel}
+                        value={adminUidInput}
+                        onChange={(e) => setAdminUidInput(e.target.value)}
+                        className="flex-1 min-w-[200px] px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E4DDD3] rounded-lg font-mono"
+                      />
+                      <input
+                        placeholder={t.uidNameLabel}
+                        value={adminUidName}
+                        onChange={(e) => setAdminUidName(e.target.value)}
+                        className="flex-1 min-w-[160px] px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E4DDD3] rounded-lg"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 text-xs font-semibold text-white bg-[#9E1B24] rounded-lg cursor-pointer"
+                      >
+                        {t.inviteBtn}
+                      </button>
+                    </form>
+
+                    {adminMembers.length > 0 && (
+                      <ul className="divide-y divide-[#E4DDD3] text-sm">
+                        {adminMembers.map((member) => (
+                          <li
+                            key={member.id}
+                            className="py-2 flex items-center justify-between gap-4"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-semibold text-[#1A1816]">
+                                {member.displayName}
+                              </span>
+                              <span className="text-[#5C554E] ml-2 text-xs font-mono break-all">
+                                {member.uid}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`${t.delete} ${member.uid}`}
+                              onClick={async () => {
+                                await deleteAdminMember(member.id);
+                                await loadAdminData();
+                              }}
+                              className="p-1.5 text-[#9E1B24] hover:bg-[#9E1B24]/5 rounded cursor-pointer shrink-0"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

@@ -7,6 +7,8 @@ import {
   formatDateForLanguage,
   getLocalizedField,
   isBoardPortalRoute,
+  isValidFirebaseUid,
+  mapAuthErrorToMessage,
   normalizeInstagramLink,
   sanitizeEventPayload,
   sanitizeGalleryPayload,
@@ -259,6 +261,18 @@ test('isBoardPortalRoute detects #vorstand, #admin, and ?vorstand triggers clean
   assert.equal(isBoardPortalRoute('#admin', ''), true);
   assert.equal(isBoardPortalRoute('', '?vorstand=1'), true);
   assert.equal(isBoardPortalRoute('#contact', ''), false);
+});
+
+test('isValidFirebaseUid and mapAuthErrorToMessage validate UIDs and explain anonymous auth errors', () => {
+  assert.equal(isValidFirebaseUid('anonUid_123456'), true);
+  assert.equal(isValidFirebaseUid('short'), false);
+  assert.equal(isValidFirebaseUid('bad/id'), false);
+
+  const errDe = mapAuthErrorToMessage({ code: 'auth/admin-restricted-operation' }, 'de');
+  assert.ok(errDe.includes('Firebase Console'));
+
+  const errHr = mapAuthErrorToMessage({ code: 'auth/operation-not-allowed' }, 'hr');
+  assert.ok(errHr.includes('Firebase konzoli'));
 });
 
 test('formatDateForLanguage formats YYYY-MM-DD cleanly', () => {

@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
+  AdminMember,
   BoardInvite,
   EventItem,
   GalleryItem,
@@ -31,6 +32,7 @@ import {
 } from '../data/defaultContent';
 import {
   type InquiryFormInput,
+  isValidFirebaseUid,
   sanitizeEventPayload,
   sanitizeGalleryPayload,
   sanitizeNewsPayload,
@@ -355,6 +357,48 @@ export async function deleteBoardInvite(emailId: string): Promise<void> {
   const path = `boardInvites/${emailId}`;
   try {
     await deleteDoc(doc(db, 'boardInvites', emailId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchAdminMembers(): Promise<AdminMember[]> {
+  const path = 'admins';
+  try {
+    const q = query(collection(db, path), limit(30));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AdminMember, 'id'>) }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addAdminMemberByUid(targetUid: string, displayName: string): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) throw new Error('Not authenticated');
+  const cleanUid = targetUid.trim();
+  if (!isValidFirebaseUid(cleanUid)) {
+    throw new Error('Invalid UID format');
+  }
+  const path = `admins/${cleanUid}`;
+  try {
+    await setDoc(doc(db, 'admins', cleanUid), {
+      uid: cleanUid,
+      email: 'guest@anonymous.local',
+      displayName: displayName.trim().slice(0, 120) || cleanUid,
+      role: 'admin',
+      addedBy: actorUid,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAdminMember(targetUid: string): Promise<void> {
+  const path = `admins/${targetUid}`;
+  try {
+    await deleteDoc(doc(db, 'admins', targetUid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

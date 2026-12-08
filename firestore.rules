@@ -38,12 +38,9 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isBootstrappedAdmin() || (
-        isVerifiedUser() && (
-          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-          exists(/databases/$(database)/documents/boardInvites/$(request.auth.token.email.lower()))
-        )
-      );
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)))
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/boardInvites/$(request.auth.token.email.lower())));
     }
 
     function isValidDateString(val) {

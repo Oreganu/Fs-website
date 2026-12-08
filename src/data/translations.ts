@@ -128,6 +128,11 @@ export interface TranslationBundle {
     subtitle: string;
     signInPrompt: string;
     signInBtn: string;
+    anonSignInBtn: string;
+    linkGoogleBtn: string;
+    anonSessionTitle: string;
+    anonSessionBody: string;
+    anonUidLabel: string;
     signOutBtn: string;
     closeBtn: string;
     noAccessTitle: string;
@@ -159,6 +164,9 @@ export interface TranslationBundle {
     inviteEmailLabel: string;
     inviteNameLabel: string;
     inviteBtn: string;
+    uidInviteTitle: string;
+    uidLabel: string;
+    uidNameLabel: string;
     settingsSaved: string;
   };
 }
@@ -340,6 +348,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       signInPrompt:
         'Melde dich mit deinem freigeschalteten Google-Vorstandskonto an, um Inhalte direkt zu bearbeiten.',
       signInBtn: 'Mit Google anmelden',
+      anonSignInBtn: 'Anonym anmelden',
+      linkGoogleBtn: 'Mit Google-Konto verknüpfen',
+      anonSessionTitle: 'Anonyme Sitzung aktiv (Gast)',
+      anonSessionBody:
+        'Du bist anonym angemeldet. Aus Sicherheitsgründen hat eine anonyme Sitzung keinen automatischen Vorstands-Zugriff – du kannst dich direkt mit Google verknüpfen oder deine Sitzungs-ID einem Vorstandsmitglied geben.',
+      anonUidLabel: 'Anonyme Sitzungs-ID (UID)',
       signOutBtn: 'Abmelden',
       closeBtn: 'Schließen',
       noAccessTitle: 'Kein Vorstands-Zugriff für dieses Konto',
@@ -377,6 +391,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       inviteEmailLabel: 'Google-E-Mail-Adresse',
       inviteNameLabel: 'Name im Vorstand',
       inviteBtn: 'Freischalten',
+      uidInviteTitle: 'Anonyme / Geräte-UID freischalten',
+      uidLabel: 'Benutzer-UID (z. B. aus anonymer Sitzung)',
+      uidNameLabel: 'Bezeichnung (z. B. Vereins-Tablet)',
       settingsSaved: 'Vereinsdaten wurden aktualisiert.',
     },
   },
@@ -553,6 +570,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       signInPrompt:
         'Prijavite se ovlaštenim Google računom uprave kako biste izravno uređivali sadržaj stranice.',
       signInBtn: 'Prijava putem Googlea',
+      anonSignInBtn: 'Anonimna prijava',
+      linkGoogleBtn: 'Poveži s Google računom',
+      anonSessionTitle: 'Aktivna anonimna sesija (Gost)',
+      anonSessionBody:
+        'Prijavljeni ste anonimno. Radi sigurnosti anonimna prijava nema automatski pristup upravi — povežite se s Google računom ili pošaljite svoj ID sesije članu uprave.',
+      anonUidLabel: 'Anonimni ID sesije (UID)',
       signOutBtn: 'Odjava',
       closeBtn: 'Zatvori',
       noAccessTitle: 'Račun nema ovlasti uprave',
@@ -590,6 +613,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       inviteEmailLabel: 'Google e-mail adresa',
       inviteNameLabel: 'Ime člana uprave',
       inviteBtn: 'Dodaj ovlast',
+      uidInviteTitle: 'Ovlasti anonimni / UID uređaj',
+      uidLabel: 'Korisnički UID',
+      uidNameLabel: 'Naziv (npr. klupski tablet)',
       settingsSaved: 'Podaci društva su ažurirani.',
     },
   },
@@ -768,6 +794,12 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       signInPrompt:
         'Sign in with an authorized board Google account to publish and update website content.',
       signInBtn: 'Sign in with Google',
+      anonSignInBtn: 'Sign in anonymously',
+      linkGoogleBtn: 'Link Google Account',
+      anonSessionTitle: 'Anonymous Session Active (Guest)',
+      anonSessionBody:
+        'You are signed in anonymously. For security reasons, anonymous sessions do not grant automatic board access—link your Google account or share your session UID with a board administrator.',
+      anonUidLabel: 'Anonymous Session UID',
       signOutBtn: 'Sign out',
       closeBtn: 'Close',
       noAccessTitle: 'Board access not enabled for this account',
@@ -805,6 +837,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       inviteEmailLabel: 'Google Email Address',
       inviteNameLabel: 'Board Member Name',
       inviteBtn: 'Authorize',
+      uidInviteTitle: 'Authorize Anonymous / Device UID',
+      uidLabel: 'User UID (e.g. from anonymous session)',
+      uidNameLabel: 'Label (e.g. Club Tablet)',
       settingsSaved: 'Club settings updated.',
     },
   },

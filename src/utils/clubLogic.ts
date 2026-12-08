@@ -285,6 +285,48 @@ export function isBoardPortalRoute(hash: string, search: string): boolean {
   return params.has('vorstand') || params.has('admin');
 }
 
+const UID_REGEX = /^[a-zA-Z0-9_-]{6,128}$/;
+
+export function isValidFirebaseUid(uid: string): boolean {
+  return UID_REGEX.test(uid.trim());
+}
+
+export function mapAuthErrorToMessage(error: unknown, lang: Language): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (
+    combined.includes('operation-not-allowed') ||
+    combined.includes('admin-restricted-operation')
+  ) {
+    if (lang === 'hr') {
+      return 'Anonimna prijava još nije aktivirana u Firebase konzoli (Authentication → Sign-in method → Anonymous).';
+    }
+    if (lang === 'en') {
+      return 'Anonymous sign-in is not yet enabled in the Firebase Console (Authentication → Sign-in method → Anonymous).';
+    }
+    return 'Die anonyme Anmeldung ist in der Firebase Console noch nicht aktiviert (Authentication → Sign-in method → Anonym).';
+  }
+
+  if (combined.includes('popup-closed-by-user')) {
+    if (lang === 'hr') return 'Prijava je prekinuta prije završetka.';
+    if (lang === 'en') return 'Sign-in popup was closed before completion.';
+    return 'Das Anmeldefenster wurde vorzeitig geschlossen.';
+  }
+
+  if (combined.includes('credential-already-in-use')) {
+    if (lang === 'hr') return 'Ovaj Google račun već postoji. Koristite izravnu Google prijavu.';
+    if (lang === 'en') return 'This Google account is already in use. Please sign in directly with Google.';
+    return 'Dieses Google-Konto wird bereits verwendet. Bitte melde dich direkt mit Google an.';
+  }
+
+  return msg || (lang === 'hr' ? 'Prijava nije uspjela.' : lang === 'en' ? 'Sign-in failed.' : 'Anmeldung fehlgeschlagen.');
+}
+
 export function sanitizeSiteSettingsPayload(
   input: Omit<SiteSettings, 'updatedBy'>,
 ): Omit<SiteSettings, 'updatedBy'> {

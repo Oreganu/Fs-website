@@ -87,6 +87,15 @@ export interface BoardInvite {
   addedBy?: string;
 }
 
+export interface AdminMember {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'admin';
+  addedBy?: string;
+}
+
 export interface DanceGroupInfo {
   id: 'children' | 'youth' | 'adults';
   ageRangeDe: string;
