@@ -28,15 +28,15 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#FAF8F5] text-[#1A1816] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-[#E4DDD3] rounded-xl p-8 space-y-4">
-            <p className="text-xs uppercase tracking-widest text-[#9E1B24] font-semibold">
+        <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#141210] text-[#1A1816] dark:text-[#F5F1EB] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl p-8 space-y-4">
+            <p className="text-xs uppercase tracking-widest text-[#9E1B24] dark:text-[#E0525C] font-semibold">
               FA Fra Filip Grabovac
             </p>
-            <h1 className="font-serif text-3xl font-semibold text-[#1A1816]">
+            <h1 className="font-serif text-3xl font-semibold text-[#1A1816] dark:text-[#F5F1EB]">
               Hinweis / Obavijest / Notice
             </h1>
-            <p className="text-sm text-[#5C554E] leading-relaxed">
+            <p className="text-sm text-[#5C554E] dark:text-[#B5ACA3] leading-relaxed">
               Beim Laden der Daten ist ein Fehler aufgetreten. Bitte lade die Seite neu oder versuche es in einem Moment erneut.
             </p>
             <button

@@ -9,13 +9,14 @@ import {
   DEFAULT_SITE_SETTINGS,
 } from './data/defaultContent';
 import {
-  checkIsBoardAdmin,
   fetchPublicEvents,
   fetchPublicGallery,
   fetchPublicNews,
   fetchSiteSettings,
+  getBoardAuthState,
 } from './services/firestoreService';
 import type {
+  BoardAuthState,
   EventItem,
   GalleryItem,
   InquiryGroup,
@@ -24,7 +25,13 @@ import type {
   NewsItem,
   SiteSettings,
 } from './types/club';
-import { filterAndSortEvents, isBoardPortalRoute } from './utils/clubLogic';
+import {
+  EMPTY_PERMISSIONS,
+  filterAndSortEvents,
+  isBoardPortalRoute,
+  resolveInitialTheme,
+  type ThemeMode,
+} from './utils/clubLogic';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -38,6 +45,20 @@ import { Footer } from './components/Footer';
 import { BoardPortalModal } from './components/BoardPortalModal';
 
 const STORAGE_LANG_KEY = 'ffg_language';
+const STORAGE_THEME_KEY = 'ffg_theme';
+
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_THEME_KEY);
+    const prefersDark =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return resolveInitialTheme(saved, prefersDark);
+  } catch {
+    return 'light';
+  }
+}
 
 function getInitialLanguage(): Language {
   try {
@@ -53,6 +74,7 @@ function getInitialLanguage(): Language {
 
 export default function App() {
   const [language, setLanguage] = useState<Language>(getInitialLanguage);
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [events, setEvents] = useState<EventItem[]>(DEFAULT_EVENTS);
   const [news, setNews] = useState<NewsItem[]>(DEFAULT_NEWS);
   const [gallery, setGallery] = useState<GalleryItem[]>(DEFAULT_GALLERY);
@@ -60,7 +82,12 @@ export default function App() {
   const [loadingPublic, setLoadingPublic] = useState(true);
 
   const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [boardAuth, setBoardAuth] = useState<BoardAuthState>({
+    isAdmin: false,
+    isSuperAdmin: false,
+    permissions: EMPTY_PERMISSIONS,
+    memberGroups: [],
+  });
   const [boardOpen, setBoardOpen] = useState(() =>
     isBoardPortalRoute(window.location.hash, window.location.search),
   );
@@ -79,9 +106,22 @@ export default function App() {
     }
   };
 
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const loadPublicContent = useCallback(async () => {
     setLoadingPublic(true);
@@ -124,14 +164,44 @@ export default function App() {
     void loadPublicContent();
   }, [loadPublicContent]);
 
+  const refreshAuthAdmin = useCallback(async (): Promise<boolean> => {
+    const currentUser = auth.currentUser;
+    setUser(currentUser);
+    if (currentUser) {
+      const nextState = await getBoardAuthState(
+        currentUser.uid,
+        currentUser.email,
+        currentUser.emailVerified,
+      );
+      setBoardAuth(nextState);
+      return nextState.isAdmin;
+    }
+    setBoardAuth({
+      isAdmin: false,
+      isSuperAdmin: false,
+      permissions: { ...EMPTY_PERMISSIONS },
+      memberGroups: [],
+    });
+    return false;
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        const allowed = await checkIsBoardAdmin(currentUser.uid, currentUser.email);
-        setIsAdmin(allowed);
+        const nextState = await getBoardAuthState(
+          currentUser.uid,
+          currentUser.email,
+          currentUser.emailVerified,
+        );
+        setBoardAuth(nextState);
       } else {
-        setIsAdmin(false);
+        setBoardAuth({
+          isAdmin: false,
+          isSuperAdmin: false,
+          permissions: { ...EMPTY_PERMISSIONS },
+          memberGroups: [],
+        });
       }
     });
     return unsubscribe;
@@ -171,10 +241,12 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#1A1816]">
+      <div className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#141210] text-[#1A1816] dark:text-[#F5F1EB] transition-colors duration-200">
         <Navbar
           language={language}
           onChangeLanguage={handleChangeLanguage}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           t={t.nav}
           onJoinClick={() => scrollToJoinForm('youth', 'trial')}
         />
@@ -240,9 +312,13 @@ export default function App() {
           joinTranslations={t.join}
           language={language}
           user={user}
-          isAdmin={isAdmin}
+          isAdmin={boardAuth.isAdmin}
+          isSuperAdmin={boardAuth.isSuperAdmin}
+          permissions={boardAuth.permissions}
+          memberGroups={boardAuth.memberGroups}
           settings={settings}
           onRefreshPublicData={loadPublicContent}
+          onRefreshAuthAdmin={refreshAuthAdmin}
         />
       </div>
     </ErrorBoundary>

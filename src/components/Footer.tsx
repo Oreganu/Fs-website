@@ -23,7 +23,7 @@ export function Footer({
   const instagram = normalizeInstagramLink(instagramUrl ?? '');
 
   return (
-    <footer className="bg-[#1A1816] text-[#FAF8F5] border-t border-[#E4DDD3]/20">
+    <footer className="bg-[#1A1816] dark:bg-[#0D0C0A] text-[#FAF8F5] border-t border-[#E4DDD3]/20 dark:border-[#332D27]">
       <div className="max-w-7xl mx-auto px-6 py-12 space-y-8">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-8">
           <div className="space-y-2 max-w-md">

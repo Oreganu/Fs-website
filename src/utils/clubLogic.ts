@@ -1,9 +1,18 @@
 import type {
+  AdminMember,
+  BoardInvite,
+  BoardPermissions,
+  BoardStatistics,
+  ClubMember,
+  ClubMemberGroup,
   EventCategory,
   EventItem,
   GalleryCategory,
   GalleryItem,
+  InquiryFilterState,
   InquiryGroup,
+  InquiryItem,
+  InquiryStatus,
   InquiryType,
   Language,
   NewsItem,
@@ -291,6 +300,38 @@ export function isValidFirebaseUid(uid: string): boolean {
   return UID_REGEX.test(uid.trim());
 }
 
+export type ThemeMode = 'light' | 'dark';
+
+export function resolveInitialTheme(
+  saved: string | null | undefined,
+  prefersDark: boolean,
+): ThemeMode {
+  if (saved === 'dark' || saved === 'light') {
+    return saved;
+  }
+  return prefersDark ? 'dark' : 'light';
+}
+
+export function validateEmailAuthInput(
+  email: string,
+  password: string,
+  mode: 'login' | 'register' | 'reset',
+  lang: Language,
+): string | null {
+  const cleanEmail = email.trim();
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    if (lang === 'hr') return 'Molimo unesite ispravnu e-mail adresu.';
+    if (lang === 'en') return 'Please enter a valid email address.';
+    return 'Bitte gib eine gültige E-Mail-Adresse ein.';
+  }
+  if (mode !== 'reset' && password.length < 6) {
+    if (lang === 'hr') return 'Lozinka mora imati najmanje 6 znakova.';
+    if (lang === 'en') return 'Password must be at least 6 characters.';
+    return 'Das Passwort muss mindestens 6 Zeichen lang sein.';
+  }
+  return null;
+}
+
 export function mapAuthErrorToMessage(error: unknown, lang: Language): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
@@ -304,24 +345,40 @@ export function mapAuthErrorToMessage(error: unknown, lang: Language): string {
     combined.includes('admin-restricted-operation')
   ) {
     if (lang === 'hr') {
-      return 'Anonimna prijava još nije aktivirana u Firebase konzoli (Authentication → Sign-in method → Anonymous).';
+      return 'Ova metoda prijave još nije aktivirana u Firebase konzoli (Authentication → Sign-in method).';
     }
     if (lang === 'en') {
-      return 'Anonymous sign-in is not yet enabled in the Firebase Console (Authentication → Sign-in method → Anonymous).';
+      return 'This sign-in provider is not yet enabled in the Firebase Console (Authentication → Sign-in method).';
     }
-    return 'Die anonyme Anmeldung ist in der Firebase Console noch nicht aktiviert (Authentication → Sign-in method → Anonym).';
+    return 'Diese Anmeldemethode ist in der Firebase Console noch nicht aktiviert (Authentication → Sign-in method).';
+  }
+
+  if (
+    combined.includes('invalid-credential') ||
+    combined.includes('wrong-password') ||
+    combined.includes('user-not-found')
+  ) {
+    if (lang === 'hr') return 'Neispravna e-mail adresa ili lozinka.';
+    if (lang === 'en') return 'Invalid email address or password.';
+    return 'E-Mail-Adresse oder Passwort ist nicht korrekt.';
+  }
+
+  if (combined.includes('email-already-in-use')) {
+    if (lang === 'hr') return 'Račun s ovom e-mail adresom već postoji. Molimo prijavite se.';
+    if (lang === 'en') return 'An account with this email already exists. Please sign in instead.';
+    return 'Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich an.';
+  }
+
+  if (combined.includes('weak-password')) {
+    if (lang === 'hr') return 'Lozinka mora imati najmanje 6 znakova.';
+    if (lang === 'en') return 'Password must be at least 6 characters.';
+    return 'Das Passwort muss mindestens 6 Zeichen lang sein.';
   }
 
   if (combined.includes('popup-closed-by-user')) {
     if (lang === 'hr') return 'Prijava je prekinuta prije završetka.';
     if (lang === 'en') return 'Sign-in popup was closed before completion.';
     return 'Das Anmeldefenster wurde vorzeitig geschlossen.';
-  }
-
-  if (combined.includes('credential-already-in-use')) {
-    if (lang === 'hr') return 'Ovaj Google račun već postoji. Koristite izravnu Google prijavu.';
-    if (lang === 'en') return 'This Google account is already in use. Please sign in directly with Google.';
-    return 'Dieses Google-Konto wird bereits verwendet. Bitte melde dich direkt mit Google an.';
   }
 
   return msg || (lang === 'hr' ? 'Prijava nije uspjela.' : lang === 'en' ? 'Sign-in failed.' : 'Anmeldung fehlgeschlagen.');
@@ -342,5 +399,458 @@ export function sanitizeSiteSettingsPayload(
     rehearsalScheduleDe: input.rehearsalScheduleDe.trim().slice(0, 400),
     rehearsalScheduleHr: input.rehearsalScheduleHr.trim().slice(0, 400),
     rehearsalScheduleEn: input.rehearsalScheduleEn.trim().slice(0, 400),
+  };
+}
+
+export const SUPER_ADMIN_EMAIL = 'josip.brdar10@gmail.com';
+
+export const ALL_MEMBER_GROUPS: ClubMemberGroup[] = [
+  'children',
+  'youth',
+  'adults',
+  'tambura',
+];
+
+export const SUPER_ADMIN_PERMISSIONS: BoardPermissions = {
+  manageEvents: true,
+  manageNews: true,
+  manageGallery: true,
+  manageInquiries: true,
+  manageMembers: true,
+  manageSettings: true,
+  manageAccess: true,
+};
+
+export const DEFAULT_INVITE_PERMISSIONS: BoardPermissions = {
+  manageEvents: true,
+  manageNews: true,
+  manageGallery: true,
+  manageInquiries: true,
+  manageMembers: false,
+  manageSettings: false,
+  manageAccess: false,
+};
+
+export const LEGACY_BOARD_PERMISSIONS: BoardPermissions = {
+  manageEvents: true,
+  manageNews: true,
+  manageGallery: true,
+  manageInquiries: true,
+  manageMembers: false,
+  manageSettings: true,
+  manageAccess: false,
+};
+
+export const EMPTY_PERMISSIONS: BoardPermissions = {
+  manageEvents: false,
+  manageNews: false,
+  manageGallery: false,
+  manageInquiries: false,
+  manageMembers: false,
+  manageSettings: false,
+  manageAccess: false,
+};
+
+export function isSuperAdminUser(email: string | null | undefined, emailVerified: boolean): boolean {
+  return emailVerified && (email?.trim().toLowerCase() ?? '') === SUPER_ADMIN_EMAIL;
+}
+
+export function normalizeBoardPermissions(
+  raw: unknown,
+  fallback: BoardPermissions = LEGACY_BOARD_PERMISSIONS,
+): BoardPermissions {
+  if (!raw || typeof raw !== 'object') {
+    return { ...fallback };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    manageEvents: obj.manageEvents === true,
+    manageNews: obj.manageNews === true,
+    manageGallery: obj.manageGallery === true,
+    manageInquiries: obj.manageInquiries === true,
+    manageMembers: obj.manageMembers === true,
+    manageSettings: obj.manageSettings === true,
+    manageAccess: obj.manageAccess === true,
+  };
+}
+
+export function sanitizePermissionsForActor(
+  desired: BoardPermissions,
+  actorIsSuperAdmin: boolean,
+): BoardPermissions {
+  const normalized = normalizeBoardPermissions(desired, DEFAULT_INVITE_PERMISSIONS);
+  return {
+    ...normalized,
+    manageMembers: actorIsSuperAdmin ? normalized.manageMembers : false,
+    manageAccess: actorIsSuperAdmin ? normalized.manageAccess : false,
+  };
+}
+
+export function normalizeMemberGroups(raw: unknown): ClubMemberGroup[] {
+  if (!Array.isArray(raw)) return [];
+  const validSet = new Set<ClubMemberGroup>();
+  for (const entry of raw) {
+    if (
+      entry === 'children' ||
+      entry === 'youth' ||
+      entry === 'adults' ||
+      entry === 'tambura'
+    ) {
+      validSet.add(entry);
+    }
+  }
+  return ALL_MEMBER_GROUPS.filter((g) => validSet.has(g));
+}
+
+export function sanitizeMemberGroupsForActor(
+  desired: ClubMemberGroup[],
+  manageMembersEnabled: boolean,
+  actorIsSuperAdmin: boolean,
+): ClubMemberGroup[] {
+  if (!actorIsSuperAdmin || !manageMembersEnabled) {
+    return [];
+  }
+  return normalizeMemberGroups(desired);
+}
+
+export function getManageableMemberGroups(auth: {
+  isSuperAdmin: boolean;
+  permissions: BoardPermissions;
+  memberGroups: ClubMemberGroup[];
+}): ClubMemberGroup[] {
+  if (auth.isSuperAdmin) {
+    return [...ALL_MEMBER_GROUPS];
+  }
+  if (!auth.permissions.manageMembers) {
+    return [];
+  }
+  return normalizeMemberGroups(auth.memberGroups);
+}
+
+export function canManageMemberGroup(
+  auth: {
+    isSuperAdmin: boolean;
+    permissions: BoardPermissions;
+    memberGroups: ClubMemberGroup[];
+  },
+  group: string,
+): boolean {
+  if (auth.isSuperAdmin) {
+    return (ALL_MEMBER_GROUPS as string[]).includes(group);
+  }
+  if (!auth.permissions.manageMembers) {
+    return false;
+  }
+  return normalizeMemberGroups(auth.memberGroups).includes(group as ClubMemberGroup);
+}
+
+export function canDeleteBoardInvite(
+  actorEmail: string | null | undefined,
+  targetEmail: string,
+  actorCanManageAccess: boolean,
+): boolean {
+  if (!actorCanManageAccess) return false;
+  const actor = actorEmail?.trim().toLowerCase() ?? '';
+  const target = targetEmail.trim().toLowerCase();
+  if (!target) return false;
+  return actor !== target;
+}
+
+export function canDeleteAdminMember(
+  actorUid: string | null | undefined,
+  targetUid: string,
+  actorCanManageAccess: boolean,
+): boolean {
+  if (!actorCanManageAccess) return false;
+  const actor = actorUid?.trim() ?? '';
+  const target = targetUid.trim();
+  if (!target) return false;
+  return actor !== target;
+}
+
+export function timestampToMillis(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? 0 : value.getTime();
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const maybe = value as { toMillis?: unknown; seconds?: unknown; nanoseconds?: unknown };
+    if (typeof maybe.toMillis === 'function') {
+      const ms = (maybe.toMillis as () => number)();
+      return Number.isFinite(ms) ? ms : 0;
+    }
+    if (typeof maybe.seconds === 'number' && Number.isFinite(maybe.seconds)) {
+      const nano = typeof maybe.nanoseconds === 'number' ? maybe.nanoseconds : 0;
+      return maybe.seconds * 1000 + Math.floor(nano / 1_000_000);
+    }
+  }
+  return 0;
+}
+
+const STATUS_PRIORITY_ORDER: Record<InquiryStatus, number> = {
+  new: 0,
+  contacted: 1,
+  resolved: 2,
+};
+
+export function filterAndSortInquiries(
+  inquiries: InquiryItem[],
+  filters: InquiryFilterState,
+): InquiryItem[] {
+  const q = filters.search.trim().toLowerCase();
+
+  return inquiries
+    .filter((inq) => (filters.status === 'all' ? true : inq.status === filters.status))
+    .filter((inq) => (filters.type === 'all' ? true : inq.type === filters.type))
+    .filter((inq) => (filters.group === 'all' ? true : inq.group === filters.group))
+    .filter((inq) => {
+      if (!q) return true;
+      const haystack = [
+        inq.name,
+        inq.email,
+        inq.phone,
+        inq.preferredDate,
+        inq.message,
+        inq.replySubject ?? '',
+        inq.replyMessage ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    })
+    .slice()
+    .sort((a, b) => {
+      if (filters.sort === 'nameAsc') {
+        return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+      }
+      if (filters.sort === 'oldest') {
+        const diff = timestampToMillis(a.createdAt) - timestampToMillis(b.createdAt);
+        return diff !== 0 ? diff : a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+      }
+      if (filters.sort === 'statusPriority') {
+        const prio = STATUS_PRIORITY_ORDER[a.status] - STATUS_PRIORITY_ORDER[b.status];
+        if (prio !== 0) return prio;
+      }
+      // Default: 'newest' (and tie-breaker for statusPriority)
+      const diff = timestampToMillis(b.createdAt) - timestampToMillis(a.createdAt);
+      return diff !== 0 ? diff : a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+    });
+}
+
+export function computeBoardStatistics(input: {
+  clubMembers: ClubMember[];
+  boardInvites: BoardInvite[];
+  adminMembers: AdminMember[];
+  inquiries: InquiryItem[];
+  events: EventItem[];
+  news: NewsItem[];
+  gallery: GalleryItem[];
+}): BoardStatistics {
+  const membersByGroup: Record<ClubMemberGroup, number> = {
+    children: 0,
+    youth: 0,
+    adults: 0,
+    tambura: 0,
+  };
+  let activeMembers = 0;
+  let passiveMembers = 0;
+
+  for (const m of input.clubMembers) {
+    if (m.status === 'active') activeMembers += 1;
+    else passiveMembers += 1;
+    if (m.group in membersByGroup) {
+      membersByGroup[m.group] += 1;
+    }
+  }
+
+  const uniqueEmails = new Set<string>([SUPER_ADMIN_EMAIL]);
+  for (const inv of input.boardInvites) {
+    const clean = inv.email.trim().toLowerCase();
+    if (clean) uniqueEmails.add(clean);
+  }
+  const boardTeamCount = uniqueEmails.size + input.adminMembers.length;
+
+  const inquiriesByStatus: Record<InquiryStatus, number> = {
+    new: 0,
+    contacted: 0,
+    resolved: 0,
+  };
+  const inquiriesByGroup: Record<InquiryGroup, number> = {
+    children: 0,
+    youth: 0,
+    adults: 0,
+    tambura: 0,
+    general: 0,
+  };
+  const inquiriesByLanguage: Record<Language, number> = {
+    de: 0,
+    hr: 0,
+    en: 0,
+  };
+
+  let trialInquiries = 0;
+  let contactInquiries = 0;
+  let repliedInquiries = 0;
+
+  for (const inq of input.inquiries) {
+    if (inq.type === 'trial') trialInquiries += 1;
+    else contactInquiries += 1;
+
+    if (inq.status in inquiriesByStatus) inquiriesByStatus[inq.status] += 1;
+    if (inq.group in inquiriesByGroup) inquiriesByGroup[inq.group] += 1;
+    if (inq.language in inquiriesByLanguage) inquiriesByLanguage[inq.language] += 1;
+    if (inq.replyMessage && inq.replyMessage.trim().length > 0) {
+      repliedInquiries += 1;
+    }
+  }
+
+  const totalInquiries = input.inquiries.length;
+  const openInquiries = inquiriesByStatus.new + inquiriesByStatus.contacted;
+  const resolutionRatePct =
+    totalInquiries > 0 ? Math.round((inquiriesByStatus.resolved / totalInquiries) * 100) : 0;
+
+  return {
+    totalMembers: input.clubMembers.length,
+    activeMembers,
+    passiveMembers,
+    membersByGroup,
+    boardTeamCount,
+    totalInquiries,
+    trialInquiries,
+    contactInquiries,
+    openInquiries,
+    repliedInquiries,
+    inquiriesByStatus,
+    inquiriesByGroup,
+    inquiriesByLanguage,
+    resolutionRatePct,
+    publishedEvents: input.events.filter((e) => e.published).length,
+    totalEvents: input.events.length,
+    publishedNews: input.news.filter((n) => n.published).length,
+    totalNews: input.news.length,
+    publishedGallery: input.gallery.filter((g) => g.published).length,
+    totalGallery: input.gallery.length,
+  };
+}
+
+export function buildDefaultReplyTemplate(
+  inquiry: InquiryItem,
+  settings: SiteSettings,
+  fallbackLanguage: Language = 'de',
+): { subject: string; body: string } {
+  const lang: Language = inquiry.language || fallbackLanguage;
+  const club = settings.clubName || 'FA Fra Filip Grabovac';
+  const schedule =
+    lang === 'hr'
+      ? settings.rehearsalScheduleHr
+      : lang === 'en'
+        ? settings.rehearsalScheduleEn
+        : settings.rehearsalScheduleDe;
+
+  if (lang === 'hr') {
+    const subject =
+      inquiry.type === 'trial'
+        ? `Vaša prijava za probu – ${club}`
+        : `Odgovor na vaš upit – ${club}`;
+    const body = [
+      `Poštovani/a ${inquiry.name},`,
+      '',
+      inquiry.type === 'trial'
+        ? `hvala vam na interesu i prijavi za probni trening u našem ansamblu ${club}.`
+        : `hvala vam na poruci upućenoj društvu ${club}.`,
+      schedule ? `Naše redovite probe održavaju se: ${schedule} (${settings.address}).` : '',
+      '',
+      'Radujemo se vašem dolasku i razgovoru!',
+      '',
+      `Srdačan pozdrav,\nUprava ${club}`,
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n');
+    return { subject, body };
+  }
+
+  if (lang === 'en') {
+    const subject =
+      inquiry.type === 'trial'
+        ? `Your trial rehearsal inquiry – ${club}`
+        : `Reply to your message – ${club}`;
+    const body = [
+      `Dear ${inquiry.name},`,
+      '',
+      inquiry.type === 'trial'
+        ? `thank you for your interest in joining a trial rehearsal with ${club}.`
+        : `thank you for reaching out to ${club}.`,
+      schedule ? `Our regular rehearsals take place: ${schedule} (${settings.address}).` : '',
+      '',
+      'We look forward to welcoming you soon!',
+      '',
+      `Warm regards,\n${club} Board`,
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n');
+    return { subject, body };
+  }
+
+  const subject =
+    inquiry.type === 'trial'
+      ? `Deine Probetraining-Anfrage – ${club}`
+      : `Antwort auf deine Nachricht – ${club}`;
+  const body = [
+    `Hallo ${inquiry.name},`,
+    '',
+    inquiry.type === 'trial'
+      ? `vielen Dank für dein Interesse an einem Probetraining bei ${club}.`
+      : `vielen Dank für deine Nachricht an ${club}.`,
+    schedule ? `Unsere regulären Proben finden statt: ${schedule} (${settings.address}).` : '',
+    '',
+    'Wir freuen uns darauf, dich bald persönlich kennenzulernen!',
+    '',
+    `Herzliche Grüße,\nVorstand ${club}`,
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
+  return { subject, body };
+}
+
+export function buildInquiryReplyMailto(params: {
+  recipientEmail: string;
+  subject: string;
+  body: string;
+}): string | null {
+  const email = params.recipientEmail.trim();
+  if (!EMAIL_REGEX.test(email)) return null;
+  const subject = params.subject.trim().slice(0, 200);
+  const body = params.body.trim().slice(0, 2500);
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export function sanitizeClubMemberPayload(
+  input: Omit<ClubMember, 'id' | 'addedBy' | 'createdAt' | 'updatedAt'>,
+): Omit<ClubMember, 'id' | 'addedBy' | 'createdAt' | 'updatedAt'> & {
+  memberNumber: string;
+  phone: string;
+} {
+  const validGroups: ClubMemberGroup[] = ['children', 'youth', 'adults', 'tambura'];
+  const cleanGroup: ClubMemberGroup = validGroups.includes(input.group) ? input.group : 'adults';
+  const cleanStatus = input.status === 'passive' ? 'passive' : 'active';
+  const cleanName = (input.name.trim() || 'Mitglied').slice(0, 120);
+  const cleanEmail = input.email.trim().slice(0, 160);
+  const cleanPhone = (input.phone ?? '').trim().slice(0, 50);
+  const cleanMemberNumber = (input.memberNumber ?? '').trim().slice(0, 30);
+  return {
+    memberNumber: cleanMemberNumber,
+    name: cleanName.length >= 2 ? cleanName : `${cleanName} `.slice(0, 2).padEnd(2, '.'),
+    group: cleanGroup,
+    status: cleanStatus,
+    joinedYear: input.joinedYear.trim().slice(0, 10),
+    phone: cleanPhone,
+    email: cleanEmail,
+    note: input.note.trim().slice(0, 400),
   };
 }

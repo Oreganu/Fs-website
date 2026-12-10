@@ -29,23 +29,26 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
   }, [selectedItem]);
 
   return (
-    <section id="gallery" className="py-16 sm:py-20 bg-[#F1EDE6]/55 border-y border-[#E4DDD3]">
+    <section
+      id="gallery"
+      className="py-16 sm:py-20 bg-[#F1EDE6]/55 dark:bg-[#191614] border-y border-[#E4DDD3] dark:border-[#332D27]"
+    >
       <div className="max-w-7xl mx-auto px-6 space-y-10">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9E1B24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9E1B24] dark:text-[#E0525C]">
               {t.sectionKicker}
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1A1816] [text-wrap:balance]">
+            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1A1816] dark:text-[#F5F1EB] [text-wrap:balance]">
               {t.title}
             </h2>
-            <p className="text-sm sm:text-base text-[#5C554E]">{t.subtitle}</p>
+            <p className="text-sm sm:text-base text-[#5C554E] dark:text-[#B5ACA3]">{t.subtitle}</p>
           </div>
 
           <div
             role="tablist"
             aria-label={t.title}
-            className="flex flex-wrap items-center gap-1 p-1 bg-white border border-[#E4DDD3] rounded-lg self-start"
+            className="flex flex-wrap items-center gap-1 p-1 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-lg self-start"
           >
             {GALLERY_FILTERS.map((cat) => {
               const active = activeCategory === cat;
@@ -59,7 +62,7 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
                   className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-[#9E1B24] text-white'
-                      : 'text-[#5C554E] hover:text-[#1A1816]'
+                      : 'text-[#5C554E] dark:text-[#B5ACA3] hover:text-[#1A1816] dark:hover:text-[#F5F1EB]'
                   }`}
                 >
                   {t.filters[cat]}
@@ -70,7 +73,7 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
         </div>
 
         {visibleItems.length === 0 ? (
-          <div className="p-8 bg-white border border-[#E4DDD3] rounded-xl text-sm text-[#5C554E]">
+          <div className="p-8 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl text-sm text-[#5C554E] dark:text-[#B5ACA3]">
             {t.empty}
           </div>
         ) : (
@@ -92,7 +95,7 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
               return (
                 <article
                   key={item.id}
-                  className={`bg-white border border-[#E4DDD3] rounded-xl overflow-hidden flex flex-col ${
+                  className={`bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl overflow-hidden flex flex-col ${
                     isLead ? 'md:col-span-2' : ''
                   }`}
                 >
@@ -100,7 +103,7 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
                     type="button"
                     onClick={() => setSelectedItem(item)}
                     aria-label={`${t.openLightbox}: ${title}`}
-                    className={`group relative w-full overflow-hidden bg-[#F1EDE6] text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E1B24] ${
+                    className={`group relative w-full overflow-hidden bg-[#F1EDE6] dark:bg-[#25211D] text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E1B24] ${
                       isLead ? 'h-64 sm:h-80' : 'h-64 sm:h-80'
                     }`}
                   >
@@ -116,22 +119,24 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center p-6 text-center">
-                        <span className="font-serif text-xl text-[#9E1B24]">{title}</span>
+                        <span className="font-serif text-xl text-[#9E1B24] dark:text-[#E0525C]">
+                          {title}
+                        </span>
                       </div>
                     )}
                     <div
                       aria-hidden="true"
                       className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"
                     />
-                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/95 text-[#1A1816] text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity shadow-xs">
+                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/95 dark:bg-[#1D1A17]/95 text-[#1A1816] dark:text-[#F5F1EB] text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity shadow-xs">
                       <Expand className="w-3.5 h-3.5" aria-hidden="true" />
                       {t.openLightbox}
                     </span>
                   </button>
 
                   <div className="p-5 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C554E]">
-                      <span className="font-semibold text-[#9E1B24]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C554E] dark:text-[#B5ACA3]">
+                      <span className="font-semibold text-[#9E1B24] dark:text-[#E0525C]">
                         {t.filters[item.category]}
                       </span>
                       {item.region && (
@@ -147,9 +152,13 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
                         </>
                       )}
                     </div>
-                    <h3 className="font-serif text-xl font-semibold text-[#1A1816]">{title}</h3>
+                    <h3 className="font-serif text-xl font-semibold text-[#1A1816] dark:text-[#F5F1EB]">
+                      {title}
+                    </h3>
                     {caption && (
-                      <p className="text-sm text-[#5C554E] leading-relaxed">{caption}</p>
+                      <p className="text-sm text-[#5C554E] dark:text-[#B5ACA3] leading-relaxed">
+                        {caption}
+                      </p>
                     )}
                   </div>
                 </article>
@@ -173,12 +182,12 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
           onClick={() => setSelectedItem(null)}
         >
           <div
-            className="max-w-4xl w-full bg-[#FAF8F5] rounded-xl overflow-hidden border border-[#E4DDD3] shadow-2xl"
+            className="max-w-4xl w-full bg-[#FAF8F5] dark:bg-[#141210] rounded-xl overflow-hidden border border-[#E4DDD3] dark:border-[#332D27] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-4 px-5 py-3.5 bg-white border-b border-[#E4DDD3]">
-              <div className="flex items-center gap-2 text-xs text-[#5C554E] truncate">
-                <span className="font-semibold text-[#9E1B24]">
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 bg-white dark:bg-[#1D1A17] border-b border-[#E4DDD3] dark:border-[#332D27]">
+              <div className="flex items-center gap-2 text-xs text-[#5C554E] dark:text-[#B5ACA3] truncate">
+                <span className="font-semibold text-[#9E1B24] dark:text-[#E0525C]">
                   {t.filters[selectedItem.category]}
                 </span>
                 {selectedItem.region && (
@@ -202,7 +211,7 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
                 type="button"
                 onClick={() => setSelectedItem(null)}
                 aria-label={t.closeLightbox}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E4DDD3] text-[#1A1816] hover:bg-[#F1EDE6] transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] hover:bg-[#F1EDE6] dark:hover:bg-[#25211D] transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -221,15 +230,15 @@ export function GallerySection({ t, language, items }: GallerySectionProps) {
               />
             </div>
 
-            <div className="p-6 bg-white space-y-1.5">
-              <h3 className="font-serif text-2xl font-semibold text-[#1A1816]">
+            <div className="p-6 bg-white dark:bg-[#1D1A17] space-y-1.5">
+              <h3 className="font-serif text-2xl font-semibold text-[#1A1816] dark:text-[#F5F1EB]">
                 {getLocalizedField(
                   selectedItem as unknown as Record<string, unknown>,
                   'title',
                   language,
                 )}
               </h3>
-              <p className="text-sm text-[#5C554E] leading-relaxed">
+              <p className="text-sm text-[#5C554E] dark:text-[#B5ACA3] leading-relaxed">
                 {getLocalizedField(
                   selectedItem as unknown as Record<string, unknown>,
                   'caption',

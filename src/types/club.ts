@@ -64,7 +64,63 @@ export interface InquiryItem {
   message: string;
   language: Language;
   status: InquiryStatus;
+  replySubject?: string;
+  replyMessage?: string;
+  repliedByEmail?: string;
+  repliedAt?: unknown;
   createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type ClubMemberGroup = 'children' | 'youth' | 'adults' | 'tambura';
+export type ClubMemberStatus = 'active' | 'passive';
+
+export interface ClubMember {
+  id: string;
+  memberNumber?: string;
+  name: string;
+  group: ClubMemberGroup;
+  status: ClubMemberStatus;
+  joinedYear: string;
+  phone?: string;
+  email: string;
+  note: string;
+  addedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type InquirySortOption = 'newest' | 'oldest' | 'nameAsc' | 'statusPriority';
+
+export interface InquiryFilterState {
+  search: string;
+  status: InquiryStatus | 'all';
+  type: InquiryType | 'all';
+  group: InquiryGroup | 'all';
+  sort: InquirySortOption;
+}
+
+export interface BoardStatistics {
+  totalMembers: number;
+  activeMembers: number;
+  passiveMembers: number;
+  membersByGroup: Record<ClubMemberGroup, number>;
+  boardTeamCount: number;
+  totalInquiries: number;
+  trialInquiries: number;
+  contactInquiries: number;
+  openInquiries: number;
+  repliedInquiries: number;
+  inquiriesByStatus: Record<InquiryStatus, number>;
+  inquiriesByGroup: Record<InquiryGroup, number>;
+  inquiriesByLanguage: Record<Language, number>;
+  resolutionRatePct: number;
+  publishedEvents: number;
+  totalEvents: number;
+  publishedNews: number;
+  totalNews: number;
+  publishedGallery: number;
+  totalGallery: number;
 }
 
 export interface SiteSettings {
@@ -80,10 +136,29 @@ export interface SiteSettings {
   updatedBy?: string;
 }
 
+export interface BoardPermissions {
+  manageEvents: boolean;
+  manageNews: boolean;
+  manageGallery: boolean;
+  manageInquiries: boolean;
+  manageMembers: boolean;
+  manageSettings: boolean;
+  manageAccess: boolean;
+}
+
+export interface BoardAuthState {
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+  permissions: BoardPermissions;
+  memberGroups: ClubMemberGroup[];
+}
+
 export interface BoardInvite {
   id: string;
   email: string;
   displayName: string;
+  permissions?: BoardPermissions;
+  memberGroups?: ClubMemberGroup[];
   addedBy?: string;
 }
 
@@ -93,6 +168,8 @@ export interface AdminMember {
   email: string;
   displayName: string;
   role: 'admin';
+  permissions?: BoardPermissions;
+  memberGroups?: ClubMemberGroup[];
   addedBy?: string;
 }
 

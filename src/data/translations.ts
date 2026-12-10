@@ -1,4 +1,5 @@
 import type {
+  BoardPermissions,
   EventCategory,
   GalleryCategory,
   InquiryGroup,
@@ -18,6 +19,8 @@ export interface TranslationBundle {
     joinCta: string;
     menuOpen: string;
     menuClose: string;
+    switchToDark: string;
+    switchToLight: string;
   };
   hero: {
     kicker: string;
@@ -127,28 +130,125 @@ export interface TranslationBundle {
     title: string;
     subtitle: string;
     signInPrompt: string;
+    methodGoogle: string;
+    methodEmail: string;
     signInBtn: string;
-    anonSignInBtn: string;
-    linkGoogleBtn: string;
-    anonSessionTitle: string;
-    anonSessionBody: string;
-    anonUidLabel: string;
+    emailLabel: string;
+    passwordLabel: string;
+    emailLoginTab: string;
+    emailRegisterTab: string;
+    emailResetTab: string;
+    emailLoginBtn: string;
+    emailRegisterBtn: string;
+    emailResetBtn: string;
+    emailResetSent: string;
+    emailVerifySent: string;
+    verifyTitle: string;
+    verifyBody: string;
+    verifyResendBtn: string;
+    verifyCheckBtn: string;
     signOutBtn: string;
     closeBtn: string;
     noAccessTitle: string;
     noAccessBody: string;
     tabs: {
+      overview: string;
+      members: string;
       events: string;
       news: string;
       gallery: string;
       inquiries: string;
       settings: string;
     };
+    overview: {
+      totalMembersTitle: string;
+      activeMembersSub: string;
+      passiveLabel: string;
+      boardTeamTitle: string;
+      boardTeamSub: string;
+      registrationsTitle: string;
+      trialsSub: string;
+      contactsLabel: string;
+      openInquiriesTitle: string;
+      resolutionRateSub: string;
+      byGroupHeading: string;
+      membersColLabel: string;
+      inquiriesColLabel: string;
+      statusBreakdownHeading: string;
+      languageBreakdownHeading: string;
+      contentSummaryHeading: string;
+      eventsPublished: string;
+      newsPublished: string;
+      galleryPublished: string;
+      repliedCountLabel: string;
+      openMembersTabBtn: string;
+      membersSectionTitle: string;
+      membersSectionDesc: string;
+      membersEmpty: string;
+      addMemberBtn: string;
+      editMemberTitle: string;
+      memberNamePlaceholder: string;
+      memberNumberLabel: string;
+      memberNumberPlaceholder: string;
+      phoneLabel: string;
+      phonePlaceholder: string;
+      memberGroupLabel: string;
+      memberStatusLabel: string;
+      memberActive: string;
+      memberPassive: string;
+      memberYearPlaceholder: string;
+      memberEmailPlaceholder: string;
+      memberNotePlaceholder: string;
+      adoptAsMemberBtn: string;
+      memberAdded: string;
+      memberUpdated: string;
+      groupTambura: string;
+      searchMembersPlaceholder: string;
+      filterAllGroups: string;
+      allowedGroupsLabel: string;
+      allGroupsLabel: string;
+      noMemberWriteRightsHint: string;
+      noMemberGroupMatches: string;
+      contactColLabel: string;
+      actionsColLabel: string;
+      readOnlyLabel: string;
+    };
+    inquiryTools: {
+      searchPlaceholder: string;
+      allStatuses: string;
+      allTypes: string;
+      typeTrial: string;
+      typeContact: string;
+      allGroups: string;
+      sortLabel: string;
+      sortNewest: string;
+      sortOldest: string;
+      sortNameAsc: string;
+      sortStatusPriority: string;
+      resetFilters: string;
+      showingCount: string;
+      noMatches: string;
+      replyBtn: string;
+      editReplyBtn: string;
+      replyComposerTitle: string;
+      replySubjectLabel: string;
+      replyBodyLabel: string;
+      replyStatusAfterLabel: string;
+      replySaveOnlyBtn: string;
+      replyOpenMailBtn: string;
+      replyCopyBtn: string;
+      replyCopiedMsg: string;
+      replySavedMsg: string;
+      repliedBadge: string;
+      repliedByPrefix: string;
+    };
     seedTitle: string;
     seedDesc: string;
     seedBtn: string;
     seeding: string;
     seedDone: string;
+    seedAlreadyDone: string;
+    actionError: string;
     addEvent: string;
     addNews: string;
     addGallery: string;
@@ -168,6 +268,16 @@ export interface TranslationBundle {
     uidLabel: string;
     uidNameLabel: string;
     settingsSaved: string;
+    roleSuperAdmin: string;
+    roleBoard: string;
+    selfProtectedBadge: string;
+    superAdminOnlyHint: string;
+    noPermissionsAssigned: string;
+    permissionsUpdated: string;
+    permissionsHeading: string;
+    memberGroupsHeading: string;
+    memberGroupsEmptyHint: string;
+    permLabels: Record<keyof BoardPermissions, string>;
   };
 }
 
@@ -183,6 +293,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       joinCta: 'Probetraining',
       menuOpen: 'Menü öffnen',
       menuClose: 'Menü schließen',
+      switchToDark: 'Dunkelmodus aktivieren',
+      switchToLight: 'Hellmodus aktivieren',
     },
     hero: {
       kicker: 'Kroatischer Folkloreverein · Gegründet 1969',
@@ -346,25 +458,123 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       title: 'Vorstands-Portal',
       subtitle: 'Termine, Neuigkeiten, Galerie, Vereinsdaten und eingegangene Anfragen verwalten.',
       signInPrompt:
-        'Melde dich mit deinem freigeschalteten Google-Vorstandskonto an, um Inhalte direkt zu bearbeiten.',
+        'Melde dich mit deinem freigeschalteten Vorstandskonto per Google oder E-Mail-Adresse an.',
+      methodGoogle: 'Google',
+      methodEmail: 'E-Mail',
       signInBtn: 'Mit Google anmelden',
-      anonSignInBtn: 'Anonym anmelden',
-      linkGoogleBtn: 'Mit Google-Konto verknüpfen',
-      anonSessionTitle: 'Anonyme Sitzung aktiv (Gast)',
-      anonSessionBody:
-        'Du bist anonym angemeldet. Aus Sicherheitsgründen hat eine anonyme Sitzung keinen automatischen Vorstands-Zugriff – du kannst dich direkt mit Google verknüpfen oder deine Sitzungs-ID einem Vorstandsmitglied geben.',
-      anonUidLabel: 'Anonyme Sitzungs-ID (UID)',
+      emailLabel: 'E-Mail-Adresse',
+      passwordLabel: 'Passwort (mind. 6 Zeichen)',
+      emailLoginTab: 'Anmelden',
+      emailRegisterTab: 'Registrieren',
+      emailResetTab: 'Passwort vergessen',
+      emailLoginBtn: 'Mit E-Mail anmelden',
+      emailRegisterBtn: 'Konto erstellen',
+      emailResetBtn: 'Reset-Link senden',
+      emailResetSent: 'Falls ein Konto existiert, wurde eine E-Mail zum Zurücksetzen gesendet.',
+      emailVerifySent:
+        'Wir haben eine Bestätigungs-E-Mail gesendet. Bitte klicke auf den Link in deinem Postfach.',
+      verifyTitle: 'E-Mail-Adresse bestätigen',
+      verifyBody:
+        'Bitte bestätige zuerst deine E-Mail-Adresse über den zugesandten Link, damit deine Vorstands-Berechtigung aktiv wird.',
+      verifyResendBtn: 'Bestätigungs-E-Mail senden',
+      verifyCheckBtn: 'Status jetzt prüfen',
       signOutBtn: 'Abmelden',
       closeBtn: 'Schließen',
       noAccessTitle: 'Kein Vorstands-Zugriff für dieses Konto',
       noAccessBody:
-        'Dieses Google-Konto ist noch nicht als Vorstandsmitglied freigeschaltet. Bitte lass deine E-Mail-Adresse von einem bestehenden Vorstandsmitglied eintragen.',
+        'Dieses Konto ist noch nicht als Vorstandsmitglied freigeschaltet. Bitte lass deine E-Mail-Adresse oder Benutzer-UID vom Vorstand eintragen.',
       tabs: {
+        overview: 'Statistiken',
+        members: 'Mitglieder',
         events: 'Termine',
         news: 'Neuigkeiten',
         gallery: 'Galerie & Trachten',
         inquiries: 'Anfragen',
         settings: 'Vereinsdaten & Vorstand',
+      },
+      overview: {
+        totalMembersTitle: 'Aktive Mitglieder',
+        activeMembersSub: 'Erfasste Mitglieder gesamt',
+        passiveLabel: 'Passiv / Ruhend',
+        boardTeamTitle: 'Vorstandsteam',
+        boardTeamSub: 'Freigeschaltete Konten',
+        registrationsTitle: 'Anmeldungen & Anfragen',
+        trialsSub: 'Probetraining',
+        contactsLabel: 'Kontakt',
+        openInquiriesTitle: 'Offene Anfragen',
+        resolutionRateSub: 'Erledigungsquote',
+        byGroupHeading: 'Mitglieder & Anfragen nach Sektion',
+        membersColLabel: 'Mitglieder',
+        inquiriesColLabel: 'Anfragen',
+        statusBreakdownHeading: 'Status der Anfragen',
+        languageBreakdownHeading: 'Sprachen der Anfragen',
+        contentSummaryHeading: 'Veröffentlichte Inhalte',
+        eventsPublished: 'Termine',
+        newsPublished: 'Neuigkeiten',
+        galleryPublished: 'Galerie',
+        repliedCountLabel: 'Bereits beantwortet',
+        openMembersTabBtn: 'Mitglieder verwalten',
+        membersSectionTitle: 'Mitgliederverzeichnis',
+        membersSectionDesc:
+          'Verwalte aktive und passive Mitglieder inkl. Mitglieds- und Telefonnummer für deine freigeschalteten Gruppen.',
+        membersEmpty: 'Noch keine Mitglieder im Verzeichnis hinterlegt.',
+        addMemberBtn: 'Mitglied hinzufügen',
+        editMemberTitle: 'Mitglied bearbeiten',
+        memberNamePlaceholder: 'Vor- und Nachname',
+        memberNumberLabel: 'Nr.',
+        memberNumberPlaceholder: 'Mitglieds-Nr. (optional)',
+        phoneLabel: 'Tel.-Nummer',
+        phonePlaceholder: '+49 170 0000000',
+        memberGroupLabel: 'Sektion',
+        memberStatusLabel: 'Status',
+        memberActive: 'Aktiv',
+        memberPassive: 'Passiv',
+        memberYearPlaceholder: 'Eintritt (z. B. 2024)',
+        memberEmailPlaceholder: 'E-Mail (optional)',
+        memberNotePlaceholder: 'Notiz (optional)',
+        adoptAsMemberBtn: 'Als Mitglied übernehmen',
+        memberAdded: 'Mitglied im Verzeichnis gespeichert.',
+        memberUpdated: 'Mitgliedsdaten aktualisiert.',
+        groupTambura: 'Tambura-Orchester',
+        searchMembersPlaceholder: 'Suche nach Name, Nr., Telefon oder E-Mail …',
+        filterAllGroups: 'Alle Gruppen',
+        allowedGroupsLabel: 'Freigeschaltete Gruppen',
+        allGroupsLabel: 'Alle Sektionen (Super-Admin)',
+        noMemberWriteRightsHint:
+          'Dieses Konto darf Mitglieder einsehen, hat aber aktuell keine Bearbeitungsrechte für eine einzelne Gruppe.',
+        noMemberGroupMatches: 'Keine Mitglieder für den aktuellen Filter gefunden.',
+        contactColLabel: 'Kontakt',
+        actionsColLabel: 'Aktionen',
+        readOnlyLabel: 'Nur Ansicht',
+      },
+      inquiryTools: {
+        searchPlaceholder: 'Suche nach Name, E-Mail, Nachricht oder Antwort …',
+        allStatuses: 'Alle Status',
+        allTypes: 'Alle Typen',
+        typeTrial: 'Probetraining',
+        typeContact: 'Kontakt / Auftritt',
+        allGroups: 'Alle Gruppen',
+        sortLabel: 'Sortierung',
+        sortNewest: 'Neueste zuerst',
+        sortOldest: 'Älteste zuerst',
+        sortNameAsc: 'Name (A–Z)',
+        sortStatusPriority: 'Dringlichkeit (Neu zuerst)',
+        resetFilters: 'Filter zurücksetzen',
+        showingCount: 'Anfragen sichtbar',
+        noMatches: 'Keine Anfragen entsprechen den aktuellen Filterkriterien.',
+        replyBtn: 'Direkt antworten',
+        editReplyBtn: 'Antwort bearbeiten',
+        replyComposerTitle: 'Direkte Antwort verfassen',
+        replySubjectLabel: 'Betreff',
+        replyBodyLabel: 'Antworttext',
+        replyStatusAfterLabel: 'Status nach Antwort',
+        replySaveOnlyBtn: 'Antwort speichern',
+        replyOpenMailBtn: 'Per E-Mail senden & speichern',
+        replyCopyBtn: 'Text kopieren',
+        replyCopiedMsg: 'Antworttext in die Zwischenablage kopiert.',
+        replySavedMsg: 'Antwort gespeichert und Status aktualisiert.',
+        repliedBadge: 'Beantwortet',
+        repliedByPrefix: 'Antwort von',
       },
       seedTitle: 'Datenbank-Startbefüllung',
       seedDesc:
@@ -372,6 +582,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       seedBtn: 'Startdaten in Datenbank laden',
       seeding: 'Wird gespeichert …',
       seedDone: 'Startdaten wurden erfolgreich geladen.',
+      seedAlreadyDone: 'Alle Startdaten sind bereits in der Datenbank vorhanden.',
+      actionError: 'Aktion konnte nicht gespeichert werden. Bitte Eingaben und Berechtigungen prüfen.',
       addEvent: 'Neuer Termin',
       addNews: 'Neuer Beitrag',
       addGallery: 'Neues Foto',
@@ -387,14 +599,33 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         resolved: 'Erledigt',
       },
       emptyInquiries: 'Derzeit liegen noch keine Anfragen vor.',
-      inviteTitle: 'Weiteres Vorstandsmitglied freischalten',
-      inviteEmailLabel: 'Google-E-Mail-Adresse',
+      inviteTitle: 'Weiteres Vorstandsmitglied per E-Mail freischalten',
+      inviteEmailLabel: 'E-Mail-Adresse (Google / E-Mail)',
       inviteNameLabel: 'Name im Vorstand',
       inviteBtn: 'Freischalten',
-      uidInviteTitle: 'Anonyme / Geräte-UID freischalten',
-      uidLabel: 'Benutzer-UID (z. B. aus anonymer Sitzung)',
-      uidNameLabel: 'Bezeichnung (z. B. Vereins-Tablet)',
+      uidInviteTitle: 'Vorstands-UID direkt freischalten',
+      uidLabel: 'Benutzer-UID',
+      uidNameLabel: 'Name / Bezeichnung',
       settingsSaved: 'Vereinsdaten wurden aktualisiert.',
+      roleSuperAdmin: 'Super-Admin',
+      roleBoard: 'Vorstand',
+      selfProtectedBadge: 'Eigenes Konto (geschützt)',
+      superAdminOnlyHint: 'Bestehende Berechtigungen kann nur der Super-Admin ändern.',
+      noPermissionsAssigned:
+        'Diesem Vorstandskonto sind derzeit keine Einzelberechtigungen zugewiesen. Bitte wende dich an den Super-Admin.',
+      permissionsUpdated: 'Berechtigungen aktualisiert.',
+      permissionsHeading: 'Berechtigungen',
+      memberGroupsHeading: 'Erlaubte Mitgliedergruppen',
+      memberGroupsEmptyHint: 'Bitte mindestens eine Gruppe wählen, damit Mitglieder bearbeitet werden können.',
+      permLabels: {
+        manageEvents: 'Termine',
+        manageNews: 'Neuigkeiten',
+        manageGallery: 'Galerie',
+        manageInquiries: 'Anfragen',
+        manageMembers: 'Mitglieder verwalten',
+        manageSettings: 'Vereinsdaten',
+        manageAccess: 'Zugriffe vergeben',
+      },
     },
   },
   hr: {
@@ -408,6 +639,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       joinCta: 'Probni trening',
       menuOpen: 'Otvori izbornik',
       menuClose: 'Zatvori izbornik',
+      switchToDark: 'Uključi tamni način',
+      switchToLight: 'Uključi svijetli način',
     },
     hero: {
       kicker: 'Hrvatsko folklorno društvo · Osnovano 1969.',
@@ -568,25 +801,123 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       title: 'Portal uprave',
       subtitle: 'Uređivanje termina, vijesti, galerije, podataka društva i zaprimljenih upita.',
       signInPrompt:
-        'Prijavite se ovlaštenim Google računom uprave kako biste izravno uređivali sadržaj stranice.',
+        'Prijavite se ovlaštenim računom uprave putem Googlea ili e-mail adrese.',
+      methodGoogle: 'Google',
+      methodEmail: 'E-mail',
       signInBtn: 'Prijava putem Googlea',
-      anonSignInBtn: 'Anonimna prijava',
-      linkGoogleBtn: 'Poveži s Google računom',
-      anonSessionTitle: 'Aktivna anonimna sesija (Gost)',
-      anonSessionBody:
-        'Prijavljeni ste anonimno. Radi sigurnosti anonimna prijava nema automatski pristup upravi — povežite se s Google računom ili pošaljite svoj ID sesije članu uprave.',
-      anonUidLabel: 'Anonimni ID sesije (UID)',
+      emailLabel: 'E-mail adresa',
+      passwordLabel: 'Lozinka (najmanje 6 znakova)',
+      emailLoginTab: 'Prijava',
+      emailRegisterTab: 'Registracija',
+      emailResetTab: 'Zaboravljena lozinka',
+      emailLoginBtn: 'Prijava e-mailom',
+      emailRegisterBtn: 'Izradi račun',
+      emailResetBtn: 'Pošalji poveznicu',
+      emailResetSent: 'Ako račun postoji, poslana je poruka za ponovno postavljanje lozinke.',
+      emailVerifySent:
+        'Poslali smo poruku za potvrdu e-mail adrese. Molimo otvorite poveznicu u svom sandučiću.',
+      verifyTitle: 'Potvrdite e-mail adresu',
+      verifyBody:
+        'Najprije potvrdite svoju e-mail adresu putem poslane poveznice kako bi ovlasti uprave postale aktivne.',
+      verifyResendBtn: 'Pošalji potvrdu ponovno',
+      verifyCheckBtn: 'Provjeri status',
       signOutBtn: 'Odjava',
       closeBtn: 'Zatvori',
       noAccessTitle: 'Račun nema ovlasti uprave',
       noAccessBody:
-        'Ovaj Google račun još nije dodan na popis uprave. Zamolite postojećeg člana uprave da unese vašu e-mail adresu.',
+        'Ovaj račun još nije dodan na popis uprave. Zamolite upravu da unese vašu e-mail adresu ili korisnički UID.',
       tabs: {
+        overview: 'Statistika',
+        members: 'Članovi',
         events: 'Nastupi',
         news: 'Vijesti',
         gallery: 'Galerija i nošnje',
         inquiries: 'Upiti',
         settings: 'Podaci i uprava',
+      },
+      overview: {
+        totalMembersTitle: 'Aktivni članovi',
+        activeMembersSub: 'Ukupno upisanih članova',
+        passiveLabel: 'Pasivni / Mirovanje',
+        boardTeamTitle: 'Uprava društva',
+        boardTeamSub: 'Ovlašteni računi',
+        registrationsTitle: 'Prijave i upiti',
+        trialsSub: 'Probni trening',
+        contactsLabel: 'Kontakt',
+        openInquiriesTitle: 'Otvoreni upiti',
+        resolutionRateSub: 'Postotak riješenih',
+        byGroupHeading: 'Članovi i upiti po sekcijama',
+        membersColLabel: 'Članovi',
+        inquiriesColLabel: 'Upiti',
+        statusBreakdownHeading: 'Status upita',
+        languageBreakdownHeading: 'Jezici upita',
+        contentSummaryHeading: 'Objavljeni sadržaji',
+        eventsPublished: 'Nastupi',
+        newsPublished: 'Vijesti',
+        galleryPublished: 'Galerija',
+        repliedCountLabel: 'Već odgovoreno',
+        openMembersTabBtn: 'Upravljaj članovima',
+        membersSectionTitle: 'Popis članova društva',
+        membersSectionDesc:
+          'Upravljajte aktivnim i pasivnim članovima uključujući članski i telefonski broj za svoje odobrene skupine.',
+        membersEmpty: 'Još nema upisanih članova u evidenciji.',
+        addMemberBtn: 'Dodaj člana',
+        editMemberTitle: 'Uredi člana',
+        memberNamePlaceholder: 'Ime i prezime',
+        memberNumberLabel: 'Br.',
+        memberNumberPlaceholder: 'Članski broj (neobavezno)',
+        phoneLabel: 'Broj telefona',
+        phonePlaceholder: '+49 170 0000000',
+        memberGroupLabel: 'Sekcija',
+        memberStatusLabel: 'Status',
+        memberActive: 'Aktivan',
+        memberPassive: 'Pasivan',
+        memberYearPlaceholder: 'Godina upisa (npr. 2024)',
+        memberEmailPlaceholder: 'E-mail (neobavezno)',
+        memberNotePlaceholder: 'Bilješka (neobavezno)',
+        adoptAsMemberBtn: 'Preuzmi kao člana',
+        memberAdded: 'Član je spremljen u evidenciju.',
+        memberUpdated: 'Podaci o članu su ažurirani.',
+        groupTambura: 'Tamburaški orkestar',
+        searchMembersPlaceholder: 'Pretraži po imenu, broju, telefonu ili e-mailu …',
+        filterAllGroups: 'Sve skupine',
+        allowedGroupsLabel: 'Dopuštene skupine',
+        allGroupsLabel: 'Sve sekcije (Super-admin)',
+        noMemberWriteRightsHint:
+          'Ovaj račun može pregledavati članove, ali trenutačno nema ovlasti za uređivanje pojedine skupine.',
+        noMemberGroupMatches: 'Nema članova za odabrani filtar.',
+        contactColLabel: 'Kontakt',
+        actionsColLabel: 'Radnje',
+        readOnlyLabel: 'Samo pregled',
+      },
+      inquiryTools: {
+        searchPlaceholder: 'Pretraži po imenu, e-mailu, poruci ili odgovoru …',
+        allStatuses: 'Svi statusi',
+        allTypes: 'Sve vrste',
+        typeTrial: 'Probni trening',
+        typeContact: 'Kontakt / Nastup',
+        allGroups: 'Sve skupine',
+        sortLabel: 'Sortiranje',
+        sortNewest: 'Najnoviji prvo',
+        sortOldest: 'Najstariji prvo',
+        sortNameAsc: 'Ime (A–Ž)',
+        sortStatusPriority: 'Prioritet (Novo prvo)',
+        resetFilters: 'Poništi filtre',
+        showingCount: 'vidljivih upita',
+        noMatches: 'Nijedan upit ne odgovara odabranim filtrima.',
+        replyBtn: 'Odgovori izravno',
+        editReplyBtn: 'Uredi odgovor',
+        replyComposerTitle: 'Sastavi izravni odgovor',
+        replySubjectLabel: 'Predmet',
+        replyBodyLabel: 'Tekst odgovora',
+        replyStatusAfterLabel: 'Status nakon odgovora',
+        replySaveOnlyBtn: 'Spremi odgovor',
+        replyOpenMailBtn: 'Pošalji e-mailom i spremi',
+        replyCopyBtn: 'Kopiraj tekst',
+        replyCopiedMsg: 'Tekst odgovora kopiran u međuspremnik.',
+        replySavedMsg: 'Odgovor je spremljen i status ažuriran.',
+        repliedBadge: 'Odgovoreno',
+        repliedByPrefix: 'Odgovorio/la',
       },
       seedTitle: 'Početno punjenje baze',
       seedDesc:
@@ -594,6 +925,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       seedBtn: 'Učitaj početne podatke',
       seeding: 'Spremanje …',
       seedDone: 'Početni podaci uspješno učitani.',
+      seedAlreadyDone: 'Svi početni podaci već postoje u bazi.',
+      actionError: 'Spremanje nije uspjelo. Provjerite unos i ovlasti.',
       addEvent: 'Novi događaj',
       addNews: 'Nova vijest',
       addGallery: 'Nova fotografija',
@@ -609,14 +942,33 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         resolved: 'Riješeno',
       },
       emptyInquiries: 'Trenutno nema zaprimljenih upita.',
-      inviteTitle: 'Ovlasti novog člana uprave',
-      inviteEmailLabel: 'Google e-mail adresa',
+      inviteTitle: 'Ovlasti člana uprave putem e-maila',
+      inviteEmailLabel: 'E-mail adresa (Google / E-mail)',
       inviteNameLabel: 'Ime člana uprave',
       inviteBtn: 'Dodaj ovlast',
-      uidInviteTitle: 'Ovlasti anonimni / UID uređaj',
+      uidInviteTitle: 'Ovlasti korisnički UID',
       uidLabel: 'Korisnički UID',
-      uidNameLabel: 'Naziv (npr. klupski tablet)',
+      uidNameLabel: 'Ime / Oznaka',
       settingsSaved: 'Podaci društva su ažurirani.',
+      roleSuperAdmin: 'Super-admin',
+      roleBoard: 'Uprava',
+      selfProtectedBadge: 'Vlastiti račun (zaštićeno)',
+      superAdminOnlyHint: 'Postojeće ovlasti može mijenjati samo super-admin.',
+      noPermissionsAssigned:
+        'Ovom računu uprave trenutačno nisu dodijeljene pojedinačne ovlasti. Obratite se super-adminu.',
+      permissionsUpdated: 'Ovlasti su ažurirane.',
+      permissionsHeading: 'Ovlasti',
+      memberGroupsHeading: 'Dopuštene skupine članova',
+      memberGroupsEmptyHint: 'Odaberite barem jednu skupinu kako bi članovi mogli biti uređivani.',
+      permLabels: {
+        manageEvents: 'Nastupi',
+        manageNews: 'Vijesti',
+        manageGallery: 'Galerija',
+        manageInquiries: 'Upiti',
+        manageMembers: 'Upravljanje članovima',
+        manageSettings: 'Podaci društva',
+        manageAccess: 'Upravljanje pristupom',
+      },
     },
   },
   en: {
@@ -630,6 +982,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       joinCta: 'Trial Class',
       menuOpen: 'Open menu',
       menuClose: 'Close menu',
+      switchToDark: 'Switch to dark mode',
+      switchToLight: 'Switch to light mode',
     },
     hero: {
       kicker: 'Croatian Folklore Ensemble · Founded 1969',
@@ -792,25 +1146,123 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       title: 'Board Portal',
       subtitle: 'Manage events, news, gallery items, club settings, and incoming inquiries.',
       signInPrompt:
-        'Sign in with an authorized board Google account to publish and update website content.',
+        'Sign in with an authorized board account using Google or Email & Password.',
+      methodGoogle: 'Google',
+      methodEmail: 'Email',
       signInBtn: 'Sign in with Google',
-      anonSignInBtn: 'Sign in anonymously',
-      linkGoogleBtn: 'Link Google Account',
-      anonSessionTitle: 'Anonymous Session Active (Guest)',
-      anonSessionBody:
-        'You are signed in anonymously. For security reasons, anonymous sessions do not grant automatic board access—link your Google account or share your session UID with a board administrator.',
-      anonUidLabel: 'Anonymous Session UID',
+      emailLabel: 'Email Address',
+      passwordLabel: 'Password (min. 6 characters)',
+      emailLoginTab: 'Sign In',
+      emailRegisterTab: 'Register',
+      emailResetTab: 'Forgot Password',
+      emailLoginBtn: 'Sign in with Email',
+      emailRegisterBtn: 'Create Account',
+      emailResetBtn: 'Send Reset Link',
+      emailResetSent: 'If an account exists, a password reset email has been sent.',
+      emailVerifySent:
+        'Verification email sent. Please open the confirmation link in your inbox.',
+      verifyTitle: 'Verify Your Email Address',
+      verifyBody:
+        'Please confirm your email address using the verification link before board permissions take effect.',
+      verifyResendBtn: 'Send Verification Email',
+      verifyCheckBtn: 'Check Verification Status',
       signOutBtn: 'Sign out',
       closeBtn: 'Close',
       noAccessTitle: 'Board access not enabled for this account',
       noAccessBody:
-        'This Google account is not yet authorized as a board member. Please ask an existing board administrator to add your email.',
+        'This account is not yet authorized as a board member. Ask the board administrator to add your email or UID.',
       tabs: {
+        overview: 'Statistics',
+        members: 'Members',
         events: 'Events',
         news: 'News',
         gallery: 'Gallery & Costumes',
         inquiries: 'Inquiries',
         settings: 'Club Info & Board',
+      },
+      overview: {
+        totalMembersTitle: 'Active Members',
+        activeMembersSub: 'Registered members total',
+        passiveLabel: 'Passive / Inactive',
+        boardTeamTitle: 'Board Team',
+        boardTeamSub: 'Authorized accounts',
+        registrationsTitle: 'Registrations & Inquiries',
+        trialsSub: 'Trial classes',
+        contactsLabel: 'Contact',
+        openInquiriesTitle: 'Open Inquiries',
+        resolutionRateSub: 'Resolution rate',
+        byGroupHeading: 'Members & Inquiries by Section',
+        membersColLabel: 'Members',
+        inquiriesColLabel: 'Inquiries',
+        statusBreakdownHeading: 'Inquiry Status',
+        languageBreakdownHeading: 'Inquiry Languages',
+        contentSummaryHeading: 'Published Content',
+        eventsPublished: 'Events',
+        newsPublished: 'News',
+        galleryPublished: 'Gallery',
+        repliedCountLabel: 'Already replied',
+        openMembersTabBtn: 'Manage Members',
+        membersSectionTitle: 'Club Member Roster',
+        membersSectionDesc:
+          'Manage active and passive ensemble members including member ID and phone number for your assigned sections.',
+        membersEmpty: 'No club members added to the roster yet.',
+        addMemberBtn: 'Add Member',
+        editMemberTitle: 'Edit Member',
+        memberNamePlaceholder: 'Full name',
+        memberNumberLabel: 'No.',
+        memberNumberPlaceholder: 'Member No. (optional)',
+        phoneLabel: 'Phone Number',
+        phonePlaceholder: '+49 170 0000000',
+        memberGroupLabel: 'Section',
+        memberStatusLabel: 'Status',
+        memberActive: 'Active',
+        memberPassive: 'Passive',
+        memberYearPlaceholder: 'Joined year (e.g. 2024)',
+        memberEmailPlaceholder: 'Email (optional)',
+        memberNotePlaceholder: 'Note (optional)',
+        adoptAsMemberBtn: 'Add as Member',
+        memberAdded: 'Member saved to club roster.',
+        memberUpdated: 'Member details updated.',
+        groupTambura: 'Tambura Orchestra',
+        searchMembersPlaceholder: 'Search by name, number, phone, or email …',
+        filterAllGroups: 'All sections',
+        allowedGroupsLabel: 'Assigned sections',
+        allGroupsLabel: 'All sections (Super Admin)',
+        noMemberWriteRightsHint:
+          'This account can view members, but currently has no write permission for any individual group.',
+        noMemberGroupMatches: 'No members match the current filters.',
+        contactColLabel: 'Contact',
+        actionsColLabel: 'Actions',
+        readOnlyLabel: 'Read-only',
+      },
+      inquiryTools: {
+        searchPlaceholder: 'Search by name, email, message, or reply …',
+        allStatuses: 'All statuses',
+        allTypes: 'All types',
+        typeTrial: 'Trial Class',
+        typeContact: 'Contact / Booking',
+        allGroups: 'All sections',
+        sortLabel: 'Sort order',
+        sortNewest: 'Newest first',
+        sortOldest: 'Oldest first',
+        sortNameAsc: 'Name (A–Z)',
+        sortStatusPriority: 'Priority (New first)',
+        resetFilters: 'Reset filters',
+        showingCount: 'inquiries shown',
+        noMatches: 'No inquiries match the current filter criteria.',
+        replyBtn: 'Reply directly',
+        editReplyBtn: 'Edit reply',
+        replyComposerTitle: 'Compose direct reply',
+        replySubjectLabel: 'Subject',
+        replyBodyLabel: 'Reply message',
+        replyStatusAfterLabel: 'Status after reply',
+        replySaveOnlyBtn: 'Save reply',
+        replyOpenMailBtn: 'Send via email & save',
+        replyCopyBtn: 'Copy text',
+        replyCopiedMsg: 'Reply text copied to clipboard.',
+        replySavedMsg: 'Reply saved and inquiry status updated.',
+        repliedBadge: 'Replied',
+        repliedByPrefix: 'Replied by',
       },
       seedTitle: 'Starter Database Content',
       seedDesc:
@@ -818,6 +1270,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       seedBtn: 'Load Starter Data',
       seeding: 'Saving …',
       seedDone: 'Starter content saved to Firestore.',
+      seedAlreadyDone: 'Starter content is already present in Firestore.',
+      actionError: 'Could not save changes. Please verify your input and permissions.',
       addEvent: 'New Event',
       addNews: 'New Post',
       addGallery: 'New Photo',
@@ -833,14 +1287,33 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         resolved: 'Resolved',
       },
       emptyInquiries: 'No inquiries received yet.',
-      inviteTitle: 'Authorize Another Board Member',
-      inviteEmailLabel: 'Google Email Address',
+      inviteTitle: 'Authorize Board Member by Email',
+      inviteEmailLabel: 'Email Address (Google / Email)',
       inviteNameLabel: 'Board Member Name',
       inviteBtn: 'Authorize',
-      uidInviteTitle: 'Authorize Anonymous / Device UID',
-      uidLabel: 'User UID (e.g. from anonymous session)',
-      uidNameLabel: 'Label (e.g. Club Tablet)',
+      uidInviteTitle: 'Authorize User UID Directly',
+      uidLabel: 'User UID',
+      uidNameLabel: 'Name / Label',
       settingsSaved: 'Club settings updated.',
+      roleSuperAdmin: 'Super Admin',
+      roleBoard: 'Board',
+      selfProtectedBadge: 'Your Account (Protected)',
+      superAdminOnlyHint: 'Only the Super Admin can modify existing member permissions.',
+      noPermissionsAssigned:
+        'No individual permissions are currently assigned to this board account. Please contact the Super Admin.',
+      permissionsUpdated: 'Permissions updated.',
+      permissionsHeading: 'Permissions',
+      memberGroupsHeading: 'Allowed Member Groups',
+      memberGroupsEmptyHint: 'Select at least one group to allow managing members in those sections.',
+      permLabels: {
+        manageEvents: 'Events',
+        manageNews: 'News',
+        manageGallery: 'Gallery',
+        manageInquiries: 'Inquiries',
+        manageMembers: 'Manage Members',
+        manageSettings: 'Club Info',
+        manageAccess: 'Manage Access',
+      },
     },
   },
 };

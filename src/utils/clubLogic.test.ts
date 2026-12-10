@@ -1,21 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALL_MEMBER_GROUPS,
+  buildDefaultReplyTemplate,
+  buildInquiryReplyMailto,
+  canDeleteAdminMember,
+  canDeleteBoardInvite,
+  canManageMemberGroup,
+  computeBoardStatistics,
+  DEFAULT_INVITE_PERMISSIONS,
+  EMPTY_PERMISSIONS,
   filterAndSortEvents,
+  filterAndSortInquiries,
   filterAndSortNews,
   filterGalleryItems,
   formatDateForLanguage,
   getLocalizedField,
+  getManageableMemberGroups,
   isBoardPortalRoute,
+  isSuperAdminUser,
   isValidFirebaseUid,
+  LEGACY_BOARD_PERMISSIONS,
   mapAuthErrorToMessage,
+  normalizeBoardPermissions,
   normalizeInstagramLink,
+  normalizeMemberGroups,
+  resolveInitialTheme,
+  sanitizeClubMemberPayload,
   sanitizeEventPayload,
   sanitizeGalleryPayload,
+  sanitizeMemberGroupsForActor,
+  sanitizeNewsPayload,
+  sanitizePermissionsForActor,
   sanitizeSiteSettingsPayload,
+  SUPER_ADMIN_EMAIL,
+  SUPER_ADMIN_PERMISSIONS,
+  validateEmailAuthInput,
   validateInquiryForm,
 } from './clubLogic';
-import type { EventItem, GalleryItem, NewsItem } from '../types/club';
+import {
+  DEFAULT_EVENTS,
+  DEFAULT_GALLERY,
+  DEFAULT_NEWS,
+  DEFAULT_SITE_SETTINGS,
+} from '../data/defaultContent';
+import type {
+  ClubMember,
+  EventItem,
+  GalleryItem,
+  InquiryItem,
+  NewsItem,
+} from '../types/club';
 
 test('getLocalizedField returns requested language and falls back cleanly', () => {
   const sample = {
@@ -263,13 +298,21 @@ test('isBoardPortalRoute detects #vorstand, #admin, and ?vorstand triggers clean
   assert.equal(isBoardPortalRoute('#contact', ''), false);
 });
 
-test('isValidFirebaseUid and mapAuthErrorToMessage validate UIDs and explain anonymous auth errors', () => {
-  assert.equal(isValidFirebaseUid('anonUid_123456'), true);
+test('isValidFirebaseUid, resolveInitialTheme, validateEmailAuthInput, and mapAuthErrorToMessage work accurately', () => {
+  assert.equal(isValidFirebaseUid('uidMember_123456'), true);
   assert.equal(isValidFirebaseUid('short'), false);
   assert.equal(isValidFirebaseUid('bad/id'), false);
 
-  const errDe = mapAuthErrorToMessage({ code: 'auth/admin-restricted-operation' }, 'de');
-  assert.ok(errDe.includes('Firebase Console'));
+  assert.equal(resolveInitialTheme('dark', false), 'dark');
+  assert.equal(resolveInitialTheme('light', true), 'light');
+  assert.equal(resolveInitialTheme(null, true), 'dark');
+  assert.equal(resolveInitialTheme(undefined, false), 'light');
+
+  assert.ok(validateEmailAuthInput('bad', '123456', 'login', 'de'));
+  assert.ok(validateEmailAuthInput('board@example.com', '123', 'register', 'en'));
+  assert.equal(validateEmailAuthInput('board@example.com', '', 'reset', 'de'), null);
+  assert.equal(validateEmailAuthInput('board@example.com', 'secret12', 'login', 'de'), null);
+  assert.equal(validateEmailAuthInput('josip.brdar10+test@gmail.com', 'secret12', 'register', 'de'), null);
 
   const errHr = mapAuthErrorToMessage({ code: 'auth/operation-not-allowed' }, 'hr');
   assert.ok(errHr.includes('Firebase konzoli'));
@@ -278,4 +321,334 @@ test('isValidFirebaseUid and mapAuthErrorToMessage validate UIDs and explain ano
 test('formatDateForLanguage formats YYYY-MM-DD cleanly', () => {
   const formatted = formatDateForLanguage('2026-06-21', 'de');
   assert.ok(formatted.includes('2026'));
+});
+
+test('all default seed records satisfy firestore.rules field and ID constraints', () => {
+  const slugRegex = /^[a-zA-Z0-9_-]{1,128}$/;
+  const dateRegex = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  for (const ev of DEFAULT_EVENTS) {
+    assert.match(ev.id, slugRegex);
+    const { id: _id, ...rest } = ev;
+    const p = sanitizeEventPayload(rest);
+    assert.ok(p.titleDe.length >= 1 && p.titleDe.length <= 140);
+    assert.ok(p.titleHr.length >= 1 && p.titleHr.length <= 140);
+    assert.ok(p.titleEn.length >= 1 && p.titleEn.length <= 140);
+    assert.match(p.date, dateRegex);
+    assert.ok(['performance', 'festival', 'rehearsal', 'celebration'].includes(p.category));
+  }
+
+  for (const post of DEFAULT_NEWS) {
+    assert.match(post.id, slugRegex);
+    const { id: _id, ...rest } = post;
+    const p = sanitizeNewsPayload(rest);
+    assert.ok(p.titleDe.length >= 1 && p.titleDe.length <= 160);
+    assert.ok(p.titleHr.length >= 1 && p.titleHr.length <= 160);
+    assert.ok(p.titleEn.length >= 1 && p.titleEn.length <= 160);
+    assert.match(p.date, dateRegex);
+    assert.ok(['announcement', 'report', 'heritage'].includes(p.category));
+  }
+
+  for (const item of DEFAULT_GALLERY.slice(0, 4)) {
+    assert.match(item.id, slugRegex);
+    const { id: _id, ...rest } = item;
+    const p = sanitizeGalleryPayload(rest);
+    assert.ok(p.titleDe.length >= 1 && p.titleDe.length <= 140);
+    assert.ok(p.imageUrl.length >= 1 && p.imageUrl.length <= 500);
+    assert.ok(['stage', 'costumes', 'rehearsal'].includes(p.category));
+  }
+
+  const s = sanitizeSiteSettingsPayload(DEFAULT_SITE_SETTINGS);
+  assert.ok(s.clubName.length >= 2 && s.clubName.length <= 100);
+  assert.ok(s.city.length >= 2 && s.city.length <= 100);
+  assert.ok(s.address.length >= 2 && s.address.length <= 200);
+  assert.match(s.email, emailRegex);
+  assert.ok(s.instagramUrl.length <= 240);
+});
+
+test('RBAC helpers enforce Super Admin identity, permission bounds, and self-deletion protection', () => {
+  assert.equal(isSuperAdminUser(SUPER_ADMIN_EMAIL, true), true);
+  assert.equal(isSuperAdminUser('Josip.Brdar10@gmail.com ', true), true);
+  assert.equal(isSuperAdminUser(SUPER_ADMIN_EMAIL, false), false);
+  assert.equal(isSuperAdminUser('other@example.com', true), false);
+
+  // Legacy member records without explicit permissions map get content permissions, never manageAccess/manageMembers
+  const legacy = normalizeBoardPermissions(undefined, LEGACY_BOARD_PERMISSIONS);
+  assert.equal(legacy.manageEvents, true);
+  assert.equal(legacy.manageSettings, true);
+  assert.equal(legacy.manageMembers, false);
+  assert.equal(legacy.manageAccess, false);
+
+  // Non-super-admin actors cannot grant manageAccess or manageMembers even if requested
+  const desired = { ...DEFAULT_INVITE_PERMISSIONS, manageAccess: true, manageMembers: true };
+  assert.equal(sanitizePermissionsForActor(desired, false).manageAccess, false);
+  assert.equal(sanitizePermissionsForActor(desired, false).manageMembers, false);
+  assert.equal(sanitizePermissionsForActor(desired, true).manageAccess, true);
+  assert.equal(sanitizePermissionsForActor(desired, true).manageMembers, true);
+
+  // Group scoping for member management
+  assert.deepEqual(normalizeMemberGroups(['tambura', 'youth', 'invalid', 'youth']), ['youth', 'tambura']);
+  assert.deepEqual(sanitizeMemberGroupsForActor(['children', 'adults'], true, false), []);
+  assert.deepEqual(sanitizeMemberGroupsForActor(['children', 'adults'], false, true), []);
+  assert.deepEqual(sanitizeMemberGroupsForActor(['adults', 'children'], true, true), ['children', 'adults']);
+
+  const youthOnlyAuth = {
+    isSuperAdmin: false,
+    permissions: { ...EMPTY_PERMISSIONS, manageMembers: true },
+    memberGroups: ['youth', 'tambura'] as ('children' | 'youth' | 'adults' | 'tambura')[],
+  };
+  assert.equal(canManageMemberGroup(youthOnlyAuth, 'youth'), true);
+  assert.equal(canManageMemberGroup(youthOnlyAuth, 'tambura'), true);
+  assert.equal(canManageMemberGroup(youthOnlyAuth, 'children'), false);
+  assert.deepEqual(getManageableMemberGroups(youthOnlyAuth), ['youth', 'tambura']);
+  assert.deepEqual(
+    getManageableMemberGroups({ isSuperAdmin: true, permissions: SUPER_ADMIN_PERMISSIONS, memberGroups: [] }),
+    ALL_MEMBER_GROUPS,
+  );
+  assert.equal(
+    canManageMemberGroup(
+      { isSuperAdmin: false, permissions: EMPTY_PERMISSIONS, memberGroups: ['children'] },
+      'children',
+    ),
+    false,
+  );
+
+  // Nobody can delete their own invite or UID admin entry
+  assert.equal(canDeleteBoardInvite('board@example.com', 'BOARD@example.com', true), false);
+  assert.equal(canDeleteBoardInvite('board@example.com', 'other@example.com', true), true);
+  assert.equal(canDeleteBoardInvite('board@example.com', 'other@example.com', false), false);
+
+  assert.equal(canDeleteAdminMember('uid_self_123', 'uid_self_123', true), false);
+  assert.equal(canDeleteAdminMember('uid_self_123', 'uid_other_456', true), true);
+  assert.equal(canDeleteAdminMember('uid_self_123', 'uid_other_456', false), false);
+});
+
+test('filterAndSortInquiries filters by search, status, type, group and sorts cleanly', () => {
+  const sampleInquiries: InquiryItem[] = [
+    {
+      id: 'inq-1',
+      type: 'trial',
+      name: 'Zvonimir Kovač',
+      email: 'zvonimir@example.com',
+      phone: '',
+      group: 'adults',
+      preferredDate: '2027-03-01',
+      message: 'Ich möchte mittanzen.',
+      language: 'de',
+      status: 'resolved',
+      createdAt: { seconds: 1000 },
+    },
+    {
+      id: 'inq-2',
+      type: 'trial',
+      name: 'Ana Babić',
+      email: 'ana@example.com',
+      phone: '+49 170 1111',
+      group: 'children',
+      preferredDate: '',
+      message: 'Tochter möchte zur Kindergruppe kommen.',
+      language: 'hr',
+      status: 'new',
+      createdAt: { seconds: 3000 },
+    },
+    {
+      id: 'inq-3',
+      type: 'contact',
+      name: 'Marko Horvat',
+      email: 'marko@fest.de',
+      phone: '',
+      group: 'general',
+      preferredDate: '2027-06-20',
+      message: 'Einladung zum Stadtfest',
+      language: 'de',
+      status: 'contacted',
+      replyMessage: 'Wir klären den Termin intern.',
+      createdAt: { seconds: 2000 },
+    },
+  ];
+
+  assert.deepEqual(
+    filterAndSortInquiries(sampleInquiries, {
+      search: '',
+      status: 'all',
+      type: 'all',
+      group: 'all',
+      sort: 'newest',
+    }).map((i) => i.id),
+    ['inq-2', 'inq-3', 'inq-1'],
+  );
+
+  assert.deepEqual(
+    filterAndSortInquiries(sampleInquiries, {
+      search: '',
+      status: 'all',
+      type: 'all',
+      group: 'all',
+      sort: 'oldest',
+    }).map((i) => i.id),
+    ['inq-1', 'inq-3', 'inq-2'],
+  );
+
+  assert.deepEqual(
+    filterAndSortInquiries(sampleInquiries, {
+      search: '',
+      status: 'all',
+      type: 'all',
+      group: 'all',
+      sort: 'nameAsc',
+    }).map((i) => i.id),
+    ['inq-2', 'inq-3', 'inq-1'],
+  );
+
+  assert.deepEqual(
+    filterAndSortInquiries(sampleInquiries, {
+      search: 'stadtfest',
+      status: 'contacted',
+      type: 'contact',
+      group: 'general',
+      sort: 'statusPriority',
+    }).map((i) => i.id),
+    ['inq-3'],
+  );
+});
+
+test('computeBoardStatistics summarizes members, inquiries, content, and board team', () => {
+  const clubMembers: ClubMember[] = [
+    {
+      id: 'm1',
+      name: 'Ivana Petrović',
+      group: 'adults',
+      status: 'active',
+      joinedYear: '2018',
+      email: '',
+      note: '',
+    },
+    {
+      id: 'm2',
+      name: 'Luka Jurić',
+      group: 'tambura',
+      status: 'active',
+      joinedYear: '2021',
+      email: '',
+      note: '',
+    },
+    {
+      id: 'm3',
+      name: 'Petra Novak',
+      group: 'children',
+      status: 'passive',
+      joinedYear: '2024',
+      email: '',
+      note: '',
+    },
+  ];
+
+  const inquiries: InquiryItem[] = [
+    {
+      id: 'i1',
+      type: 'trial',
+      name: 'Ema',
+      email: 'ema@example.com',
+      phone: '',
+      group: 'youth',
+      preferredDate: '',
+      message: 'Probetraining',
+      language: 'de',
+      status: 'new',
+    },
+    {
+      id: 'i2',
+      type: 'contact',
+      name: 'Ivan',
+      email: 'ivan@example.com',
+      phone: '',
+      group: 'general',
+      preferredDate: '',
+      message: 'Auftritt',
+      language: 'hr',
+      status: 'resolved',
+      replyMessage: 'Bestätigt.',
+    },
+  ];
+
+  const stats = computeBoardStatistics({
+    clubMembers,
+    boardInvites: [
+      { id: SUPER_ADMIN_EMAIL, email: SUPER_ADMIN_EMAIL, displayName: 'Super' },
+      { id: 'vorstand@example.com', email: 'vorstand@example.com', displayName: 'Vorstand' },
+    ],
+    adminMembers: [
+      {
+        id: 'uid_1',
+        uid: 'uid_1',
+        email: 'uid-member@fa-fra-filip-grabovac.local',
+        displayName: 'UID Member',
+        role: 'admin',
+      },
+    ],
+    inquiries,
+    events: DEFAULT_EVENTS,
+    news: DEFAULT_NEWS,
+    gallery: DEFAULT_GALLERY,
+  });
+
+  assert.equal(stats.totalMembers, 3);
+  assert.equal(stats.activeMembers, 2);
+  assert.equal(stats.passiveMembers, 1);
+  assert.equal(stats.membersByGroup.tambura, 1);
+  assert.equal(stats.boardTeamCount, 3); // Super Admin deduplicated + vorstand@ + uid_1
+  assert.equal(stats.totalInquiries, 2);
+  assert.equal(stats.trialInquiries, 1);
+  assert.equal(stats.contactInquiries, 1);
+  assert.equal(stats.openInquiries, 1);
+  assert.equal(stats.repliedInquiries, 1);
+  assert.equal(stats.resolutionRatePct, 50);
+  assert.equal(stats.inquiriesByLanguage.hr, 1);
+});
+
+test('reply template, mailto builder, and clubMember sanitizer enforce constraints', () => {
+  const hrReply = buildDefaultReplyTemplate(
+    {
+      id: 'x1',
+      type: 'trial',
+      name: 'Marija',
+      email: 'marija@example.com',
+      phone: '',
+      group: 'youth',
+      preferredDate: '',
+      message: 'Proba',
+      language: 'hr',
+      status: 'new',
+    },
+    DEFAULT_SITE_SETTINGS,
+  );
+  assert.ok(hrReply.subject.includes('prijava za probu'));
+  assert.ok(hrReply.body.includes('Marija'));
+
+  const mailto = buildInquiryReplyMailto({
+    recipientEmail: 'marija@example.com',
+    subject: hrReply.subject,
+    body: hrReply.body,
+  });
+  assert.ok(mailto?.startsWith('mailto:marija%40example.com?subject='));
+  assert.equal(
+    buildInquiryReplyMailto({ recipientEmail: 'not-an-email', subject: 'Hi', body: 'Test' }),
+    null,
+  );
+
+  const member = sanitizeClubMemberPayload({
+    memberNumber: '  FFG-204  ',
+    name: '  Mia Kovač  ',
+    group: 'youth',
+    status: 'active',
+    joinedYear: '2026',
+    phone: '  +49 170 555666  ',
+    email: 'mia@example.com',
+    note: 'Seit Frühjahr dabei',
+  });
+  assert.equal(member.memberNumber, 'FFG-204');
+  assert.equal(member.name, 'Mia Kovač');
+  assert.equal(member.group, 'youth');
+  assert.equal(member.phone, '+49 170 555666');
 });

@@ -121,6 +121,10 @@
         "message": { "type": "string", "minLength": 3, "maxLength": 2000 },
         "language": { "type": "string", "enum": ["de", "hr", "en"] },
         "status": { "type": "string", "enum": ["new", "contacted", "resolved"] },
+        "replySubject": { "type": "string", "maxLength": 200 },
+        "replyMessage": { "type": "string", "maxLength": 2500 },
+        "repliedByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "repliedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -134,6 +138,35 @@
         "message",
         "language",
         "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClubMember": {
+      "title": "ClubMember",
+      "description": "Active or passive ensemble member tracked by the board per dance or tambura section.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "memberNumber": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "group": { "type": "string", "enum": ["children", "youth", "adults", "tambura"] },
+        "status": { "type": "string", "enum": ["active", "passive"] },
+        "joinedYear": { "type": "string", "maxLength": 10 },
+        "email": { "type": "string", "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 400 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "group",
+        "status",
+        "joinedYear",
+        "email",
+        "note",
+        "addedBy",
         "createdAt",
         "updatedAt"
       ]
@@ -171,29 +204,47 @@
     },
     "AdminMember": {
       "title": "AdminMember",
-      "description": "Authorized board member account UID with club management access.",
+      "description": "Authorized board member account UID with granular club management permissions and scoped member groups.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "email": { "type": "string", "minLength": 5, "maxLength": 160 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "role": { "type": "string", "enum": ["admin"] },
+        "permissions": {
+          "type": "object",
+          "description": "Granular board permissions (manageEvents, manageNews, manageGallery, manageInquiries, manageSettings, manageAccess, manageMembers)."
+        },
+        "memberGroups": {
+          "type": "array",
+          "description": "Sections (children, youth, adults, tambura) for which this admin can add/edit/delete members when manageMembers is enabled."
+        },
         "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "displayName", "role", "addedBy", "createdAt"]
+      "required": ["uid", "email", "displayName", "role", "permissions", "addedBy", "createdAt"]
     },
     "BoardInvite": {
       "title": "BoardInvite",
-      "description": "Email-keyed board invitation allowing pre-authorized Google accounts to access the board dashboard.",
+      "description": "Email-keyed board invitation with granular permissions and scoped member groups allowing verified accounts to access permitted board tabs.",
       "type": "object",
       "properties": {
         "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "permissions": {
+          "type": "object",
+          "description": "Granular board permissions (manageEvents, manageNews, manageGallery, manageInquiries, manageSettings, manageAccess, manageMembers)."
+        },
+        "memberGroups": {
+          "type": "array",
+          "description": "Sections (children, youth, adults, tambura) for which this admin can add/edit/delete members when manageMembers is enabled."
+        },
         "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["email", "displayName", "addedBy", "createdAt"]
+      "required": ["email", "displayName", "permissions", "addedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -211,7 +262,11 @@
     },
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/Inquiry" },
-      "description": "Visitor trial-training and contact requests (PII); public create-only, board admin read/update/delete."
+      "description": "Visitor trial-training and contact requests (PII); public create-only, board admin read/reply/update/delete."
+    },
+    "/clubMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/ClubMember" },
+      "description": "Active and passive ensemble members (dancers and musicians) tracked by the board (PII); board read/write only."
     },
     "/siteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },

@@ -8,7 +8,7 @@ service cloud.firestore {
 
     // 2. Hardened Global Helpers
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-@.]+$');
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-@.+]+$');
     }
 
     function isValidSlugId(id) {
@@ -37,10 +37,58 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.email.lower() == 'josip.brdar10@gmail.com';
     }
 
+    function isSuperAdmin() {
+      return isBootstrappedAdmin();
+    }
+
+    function adminDocPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
+    }
+
+    function inviteDocPath() {
+      return /databases/$(database)/documents/boardInvites/$(request.auth.token.email.lower());
+    }
+
+    function mapHasPermission(data, perm) {
+      return ('permissions' in data)
+        ? ((perm in data.permissions) ? (data.permissions[perm] == true) : false)
+        : (perm != 'manageAccess' && perm != 'manageMembers');
+    }
+
     function isAdmin() {
-      return isBootstrappedAdmin()
-        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)))
-        || (isVerifiedUser() && exists(/databases/$(database)/documents/boardInvites/$(request.auth.token.email.lower())));
+      return isSuperAdmin()
+        || (isSignedIn() && exists(adminDocPath()))
+        || (isVerifiedUser() && exists(inviteDocPath()));
+    }
+
+    function hasBoardPermission(perm) {
+      return isSuperAdmin()
+        || (isSignedIn() && exists(adminDocPath()) && mapHasPermission(get(adminDocPath()).data, perm))
+        || (isVerifiedUser() && exists(inviteDocPath()) && mapHasPermission(get(inviteDocPath()).data, perm));
+    }
+
+    function isValidMemberGroups(groups) {
+      return groups is list
+        && groups.size() <= 4
+        && (groups.size() == 0 || groups[0] is string)
+        && groups.hasOnly(['children', 'youth', 'adults', 'tambura']);
+    }
+
+    function dataHasMemberGroup(data, group) {
+      return ('permissions' in data)
+        && ('manageMembers' in data.permissions)
+        && data.permissions.manageMembers == true
+        && ('memberGroups' in data)
+        && data.memberGroups is list
+        && group in data.memberGroups;
+    }
+
+    function canManageMemberGroup(group) {
+      return isSuperAdmin()
+        || (group in ['children', 'youth', 'adults', 'tambura'] && (
+          (isSignedIn() && exists(adminDocPath()) && dataHasMemberGroup(get(adminDocPath()).data, group))
+          || (isVerifiedUser() && exists(inviteDocPath()) && dataHasMemberGroup(get(inviteDocPath()).data, group))
+        ));
     }
 
     function isValidDateString(val) {
@@ -146,6 +194,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'type', 'name', 'email', 'phone', 'group',
           'preferredDate', 'message', 'language', 'status',
+          'replySubject', 'replyMessage', 'repliedByEmail', 'repliedAt',
           'createdAt', 'updatedAt'
         ])
         && data.type in ['trial', 'contact']
@@ -157,6 +206,32 @@ service cloud.firestore {
         && data.message is string && data.message.size() >= 3 && data.message.size() <= 2000
         && data.language in ['de', 'hr', 'en']
         && data.status in ['new', 'contacted', 'resolved']
+        && (!('replySubject' in data) || (data.replySubject is string && data.replySubject.size() <= 200))
+        && (!('replyMessage' in data) || (data.replyMessage is string && data.replyMessage.size() <= 2500))
+        && (!('repliedByEmail' in data) || (data.repliedByEmail is string && data.repliedByEmail.size() <= 160))
+        && (!('repliedAt' in data) || data.repliedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClubMember(data) {
+      return data.keys().hasAll([
+          'name', 'group', 'status', 'joinedYear', 'email', 'note',
+          'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'memberNumber', 'phone', 'group', 'status', 'joinedYear', 'email', 'note',
+          'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && (!('memberNumber' in data) || (data.memberNumber is string && data.memberNumber.size() <= 30))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 50))
+        && data.group in ['children', 'youth', 'adults', 'tambura']
+        && data.status in ['active', 'passive']
+        && data.joinedYear is string && data.joinedYear.size() <= 10
+        && data.email is string && data.email.size() <= 160
+        && data.note is string && data.note.size() <= 400
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -185,24 +260,49 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPermissionsMap(perms) {
+      return perms is map
+        && perms.keys().hasAll([
+          'manageEvents', 'manageNews', 'manageGallery',
+          'manageInquiries', 'manageSettings', 'manageAccess'
+        ])
+        && perms.keys().hasOnly([
+          'manageEvents', 'manageNews', 'manageGallery',
+          'manageInquiries', 'manageSettings', 'manageAccess', 'manageMembers'
+        ])
+        && perms.manageEvents is bool
+        && perms.manageNews is bool
+        && perms.manageGallery is bool
+        && perms.manageInquiries is bool
+        && perms.manageSettings is bool
+        && perms.manageAccess is bool
+        && (!('manageMembers' in perms) || perms.manageMembers is bool);
+    }
+
     function isValidAdminMember(data) {
-      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'permissions', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'permissions', 'memberGroups', 'addedBy', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && isValidEmailString(data.email)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.role == 'admin'
+        && isValidPermissionsMap(data.permissions)
+        && (!('memberGroups' in data) || isValidMemberGroups(data.memberGroups))
         && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidBoardInvite(data) {
-      return data.keys().hasAll(['email', 'displayName', 'addedBy', 'createdAt'])
-        && data.keys().hasOnly(['email', 'displayName', 'addedBy', 'createdAt'])
+      return data.keys().hasAll(['email', 'displayName', 'permissions', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'permissions', 'memberGroups', 'addedBy', 'createdAt', 'updatedAt'])
         && isValidEmailString(data.email)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidPermissionsMap(data.permissions)
+        && (!('memberGroups' in data) || isValidMemberGroups(data.memberGroups))
         && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     // 4. Collection Rules (Ordered: Auth -> Static Validation -> Relational DB Checks)
@@ -215,7 +315,7 @@ service cloud.firestore {
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && hasBoardPermission('manageEvents');
       allow update: if isSignedIn()
         && isValidSlugId(eventId)
         && isValidEvent(incoming())
@@ -227,8 +327,8 @@ service cloud.firestore {
           'descriptionDe', 'descriptionHr', 'descriptionEn',
           'date', 'time', 'location', 'category', 'published', 'updatedAt'
         ])
-        && isAdmin();
-      allow delete: if isSignedIn() && isValidSlugId(eventId) && isAdmin();
+        && hasBoardPermission('manageEvents');
+      allow delete: if isSignedIn() && isValidSlugId(eventId) && hasBoardPermission('manageEvents');
     }
 
     match /news/{newsId} {
@@ -240,7 +340,7 @@ service cloud.firestore {
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && hasBoardPermission('manageNews');
       allow update: if isSignedIn()
         && isValidSlugId(newsId)
         && isValidNewsPost(incoming())
@@ -252,8 +352,8 @@ service cloud.firestore {
           'summaryDe', 'summaryHr', 'summaryEn',
           'date', 'category', 'published', 'updatedAt'
         ])
-        && isAdmin();
-      allow delete: if isSignedIn() && isValidSlugId(newsId) && isAdmin();
+        && hasBoardPermission('manageNews');
+      allow delete: if isSignedIn() && isValidSlugId(newsId) && hasBoardPermission('manageNews');
     }
 
     match /gallery/{itemId} {
@@ -265,7 +365,7 @@ service cloud.firestore {
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && hasBoardPermission('manageGallery');
       allow update: if isSignedIn()
         && isValidSlugId(itemId)
         && isValidGalleryItem(incoming())
@@ -277,16 +377,20 @@ service cloud.firestore {
           'captionDe', 'captionHr', 'captionEn',
           'category', 'region', 'imageUrl', 'year', 'published', 'updatedAt'
         ])
-        && isAdmin();
-      allow delete: if isSignedIn() && isValidSlugId(itemId) && isAdmin();
+        && hasBoardPermission('manageGallery');
+      allow delete: if isSignedIn() && isValidSlugId(itemId) && hasBoardPermission('manageGallery');
     }
 
     match /inquiries/{inquiryId} {
-      allow get: if isSignedIn() && isValidSlugId(inquiryId) && isAdmin();
-      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn() && isValidSlugId(inquiryId) && hasBoardPermission('manageInquiries');
+      allow list: if isSignedIn() && hasBoardPermission('manageInquiries');
       allow create: if isValidSlugId(inquiryId)
         && isValidInquiry(incoming())
         && incoming().status == 'new'
+        && !('replySubject' in incoming())
+        && !('replyMessage' in incoming())
+        && !('repliedByEmail' in incoming())
+        && !('repliedAt' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn()
@@ -294,9 +398,38 @@ service cloud.firestore {
         && isValidInquiry(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-        && isAdmin();
-      allow delete: if isSignedIn() && isValidSlugId(inquiryId) && isAdmin();
+        && (!('repliedAt' in incoming()) || incoming().repliedAt == request.time || (('repliedAt' in existing()) && incoming().repliedAt == existing().repliedAt))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'replySubject', 'replyMessage', 'repliedByEmail', 'repliedAt', 'updatedAt'
+        ])
+        && hasBoardPermission('manageInquiries');
+      allow delete: if isSignedIn() && isValidSlugId(inquiryId) && hasBoardPermission('manageInquiries');
+    }
+
+    match /clubMembers/{memberId} {
+      allow get: if isSignedIn() && isValidSlugId(memberId) && hasBoardPermission('manageMembers');
+      allow list: if isSignedIn() && hasBoardPermission('manageMembers');
+      allow create: if isSignedIn()
+        && isValidSlugId(memberId)
+        && isValidClubMember(incoming())
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && canManageMemberGroup(incoming().group);
+      allow update: if isSignedIn()
+        && isValidSlugId(memberId)
+        && isValidClubMember(incoming())
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'memberNumber', 'phone', 'group', 'status', 'joinedYear', 'email', 'note', 'updatedAt'
+        ])
+        && canManageMemberGroup(existing().group)
+        && canManageMemberGroup(incoming().group);
+      allow delete: if isSignedIn()
+        && isValidSlugId(memberId)
+        && canManageMemberGroup(existing().group);
     }
 
     match /siteSettings/{settingId} {
@@ -307,7 +440,7 @@ service cloud.firestore {
         && isValidSiteSettings(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && isAdmin();
+        && hasBoardPermission('manageSettings');
       allow update: if isSignedIn()
         && settingId == 'main'
         && isValidSiteSettings(incoming())
@@ -318,36 +451,74 @@ service cloud.firestore {
           'rehearsalScheduleDe', 'rehearsalScheduleHr', 'rehearsalScheduleEn',
           'updatedBy', 'updatedAt'
         ])
-        && isAdmin();
+        && hasBoardPermission('manageSettings');
       allow delete: if false;
     }
 
     match /admins/{uid} {
-      allow get: if isSignedIn() && isValidSlugId(uid) && isAdmin();
-      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn() && isValidSlugId(uid) && (request.auth.uid == uid || hasBoardPermission('manageAccess'));
+      allow list: if isSignedIn() && hasBoardPermission('manageAccess');
       allow create: if isSignedIn()
         && isValidSlugId(uid)
         && isValidAdminMember(incoming())
+        && !('updatedAt' in incoming())
         && incoming().uid == uid
         && incoming().addedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && isAdmin();
-      allow update: if false;
-      allow delete: if isSignedIn() && isValidSlugId(uid) && isAdmin();
+        && hasBoardPermission('manageAccess')
+        && (isSuperAdmin() || (
+          incoming().permissions.manageAccess == false
+          && (!('manageMembers' in incoming().permissions) || incoming().permissions.manageMembers == false)
+          && (!('memberGroups' in incoming()) || incoming().memberGroups.size() == 0)
+        ));
+      allow update: if isSignedIn()
+        && isValidSlugId(uid)
+        && isValidAdminMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['permissions', 'memberGroups', 'displayName', 'updatedAt'])
+        && isSuperAdmin();
+      allow delete: if isSignedIn()
+        && isValidSlugId(uid)
+        && hasBoardPermission('manageAccess')
+        && request.auth.uid != uid;
     }
 
     match /boardInvites/{emailId} {
-      allow get: if isSignedIn() && isValidId(emailId) && isAdmin();
-      allow list: if isSignedIn() && isAdmin();
+      allow get: if isSignedIn()
+        && isValidId(emailId)
+        && (hasBoardPermission('manageAccess') || (isVerifiedUser() && request.auth.token.email.lower() == emailId));
+      allow list: if isSignedIn() && hasBoardPermission('manageAccess');
       allow create: if isSignedIn()
         && isValidId(emailId)
         && isValidBoardInvite(incoming())
+        && !('updatedAt' in incoming())
         && incoming().email.lower() == emailId
         && incoming().addedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && isAdmin();
-      allow update: if false;
-      allow delete: if isSignedIn() && isValidId(emailId) && isAdmin();
+        && hasBoardPermission('manageAccess')
+        && (isSuperAdmin() || (
+          incoming().permissions.manageAccess == false
+          && (!('manageMembers' in incoming().permissions) || incoming().permissions.manageMembers == false)
+          && (!('memberGroups' in incoming()) || incoming().memberGroups.size() == 0)
+        ));
+      allow update: if isSignedIn()
+        && isValidId(emailId)
+        && isValidBoardInvite(incoming())
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['permissions', 'memberGroups', 'displayName', 'updatedAt'])
+        && isSuperAdmin();
+      allow delete: if isSignedIn()
+        && isValidId(emailId)
+        && hasBoardPermission('manageAccess')
+        && (!isVerifiedUser() || request.auth.token.email.lower() != emailId);
     }
   }
 }
