@@ -83,7 +83,7 @@
         "captionEn": { "type": "string", "maxLength": 600 },
         "category": { "type": "string", "enum": ["stage", "costumes", "rehearsal"] },
         "region": { "type": "string", "maxLength": 100 },
-        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 850000 },
         "year": { "type": "string", "maxLength": 20 },
         "published": { "type": "boolean" },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },

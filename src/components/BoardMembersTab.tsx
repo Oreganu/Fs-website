@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Phone, Plus, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { Download, Pencil, Phone, Plus, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
 import type { TranslationBundle } from '../data/translations';
 import type { ClubMember, ClubMemberGroup, ClubMemberStatus } from '../types/club';
-import { ALL_MEMBER_GROUPS } from '../utils/clubLogic';
+import {
+  ALL_MEMBER_GROUPS,
+  buildMembersCsvExport,
+  buildMembersExportFilename,
+} from '../utils/clubLogic';
 
 interface BoardMembersTabProps {
   t: TranslationBundle['board'];
@@ -41,6 +45,7 @@ export function BoardMembersTab({
 
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState<ClubMemberGroup | 'all'>('all');
+  const [exportMessage, setExportMessage] = useState('');
 
   useEffect(() => {
     if (manageableGroups.length > 0 && !manageableGroups.includes(group)) {
@@ -162,6 +167,59 @@ export function BoardMembersTab({
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
   }, [clubMembers, groupFilter, search]);
+
+  const countsByGroup = useMemo(() => {
+    const counts: Record<ClubMemberGroup, number> = {
+      children: 0,
+      youth: 0,
+      adults: 0,
+      tambura: 0,
+    };
+    for (const member of clubMembers) {
+      if (member.group in counts) counts[member.group] += 1;
+    }
+    return counts;
+  }, [clubMembers]);
+
+  const handleExportCsv = (targetGroup: ClubMemberGroup | 'all') => {
+    const { csvContent, rowCount } = buildMembersCsvExport({
+      members: clubMembers,
+      group: targetGroup,
+      groupLabels: {
+        children: joinGroups.children,
+        youth: joinGroups.youth,
+        adults: joinGroups.adults,
+        tambura: t.overview.groupTambura,
+      },
+      statusLabels: {
+        active: t.overview.memberActive,
+        passive: t.overview.memberPassive,
+      },
+      headers: {
+        memberNumber: t.overview.memberNumberLabel,
+        name: t.overview.memberNamePlaceholder,
+        group: t.overview.memberGroupLabel,
+        status: t.overview.memberStatusLabel,
+        joinedYear: t.overview.memberYearPlaceholder,
+        phone: t.overview.phoneLabel,
+        email: t.overview.memberEmailPlaceholder,
+        note: t.overview.memberNotePlaceholder,
+      },
+    });
+    if (rowCount === 0) return;
+
+    const filename = buildMembersExportFilename(targetGroup);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setExportMessage(`${t.overview.exportDoneMsg} ${filename}`);
+  };
 
   return (
     <div className="space-y-4">
@@ -361,6 +419,52 @@ export function BoardMembersTab({
         <p className="text-xs text-[#5C554E] dark:text-[#B5ACA3] tabular-nums whitespace-nowrap">
           {filteredMembers.length} / {clubMembers.length} {t.overview.membersColLabel}
         </p>
+      </div>
+
+      {/* Per-Group CSV Export Bar */}
+      <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-[#1A1816] dark:text-[#F5F1EB] inline-flex items-center gap-1.5">
+            <Download className="w-3.5 h-3.5 text-[#9E1B24] dark:text-[#E0525C]" aria-hidden="true" />
+            <span>{t.overview.exportHeading}</span>
+          </p>
+          {exportMessage && (
+            <p className="text-[11px] font-semibold text-[#14532D] dark:text-[#6EE7B7]">
+              {exportMessage}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {ALL_MEMBER_GROUPS.map((g) => {
+            const count = countsByGroup[g];
+            return (
+              <button
+                key={g}
+                type="button"
+                disabled={count === 0}
+                onClick={() => handleExportCsv(g)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:border-[#9E1B24] dark:hover:border-[#E0525C] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer tabular-nums"
+              >
+                <Download className="w-3 h-3 text-[#9E1B24] dark:text-[#E0525C]" aria-hidden="true" />
+                <span>
+                  {groupLabel(g)} ({count})
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            disabled={clubMembers.length === 0}
+            onClick={() => handleExportCsv('all')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#9E1B24]/10 dark:bg-[#9E1B24]/25 border border-[#9E1B24]/30 dark:border-[#E0525C]/40 text-[#9E1B24] dark:text-[#FCA5A5] rounded-lg hover:bg-[#9E1B24]/20 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer tabular-nums"
+          >
+            <Download className="w-3 h-3" aria-hidden="true" />
+            <span>
+              {t.overview.exportAllBtn} ({clubMembers.length})
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Member List / Table */}

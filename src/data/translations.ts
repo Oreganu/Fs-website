@@ -212,6 +212,9 @@ export interface TranslationBundle {
       contactColLabel: string;
       actionsColLabel: string;
       readOnlyLabel: string;
+      exportHeading: string;
+      exportAllBtn: string;
+      exportDoneMsg: string;
     };
     inquiryTools: {
       searchPlaceholder: string;
@@ -252,6 +255,18 @@ export interface TranslationBundle {
     addEvent: string;
     addNews: string;
     addGallery: string;
+    galleryUpload: {
+      dropTitle: string;
+      dropHint: string;
+      pickBtn: string;
+      processing: string;
+      uploadedBadge: string;
+      urlLabel: string;
+      presetsLabel: string;
+      errInvalidType: string;
+      errTooLarge: string;
+      errFailed: string;
+    };
     save: string;
     cancel: string;
     edit: string;
@@ -546,6 +561,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         contactColLabel: 'Kontakt',
         actionsColLabel: 'Aktionen',
         readOnlyLabel: 'Nur Ansicht',
+        exportHeading: 'Mitgliederliste als CSV exportieren',
+        exportAllBtn: 'Alle Gruppen',
+        exportDoneMsg: 'Export heruntergeladen:',
       },
       inquiryTools: {
         searchPlaceholder: 'Suche nach Name, E-Mail, Nachricht oder Antwort …',
@@ -587,6 +605,18 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       addEvent: 'Neuer Termin',
       addNews: 'Neuer Beitrag',
       addGallery: 'Neues Foto',
+      galleryUpload: {
+        dropTitle: 'Foto direkt vom Gerät hochladen',
+        dropHint: 'JPG, PNG oder WebP per Drag & Drop oder Klick (wird automatisch optimiert)',
+        pickBtn: 'Datei auswählen',
+        processing: 'Bild wird optimiert …',
+        uploadedBadge: 'Direkt hochgeladen',
+        urlLabel: 'Oder Bild-URL / Vereinsarchiv verwenden',
+        presetsLabel: 'Vereinsarchiv-Vorlagen',
+        errInvalidType: 'Bitte wähle eine gültige Bilddatei (JPG, PNG oder WebP).',
+        errTooLarge: 'Die Bilddatei ist zu groß (max. 25 MB).',
+        errFailed: 'Das Bild konnte nicht verarbeitet werden. Bitte versuche eine andere Datei.',
+      },
       save: 'Speichern',
       cancel: 'Abbrechen',
       edit: 'Bearbeiten',
@@ -889,6 +919,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         contactColLabel: 'Kontakt',
         actionsColLabel: 'Radnje',
         readOnlyLabel: 'Samo pregled',
+        exportHeading: 'Izvoz popisa članova u CSV',
+        exportAllBtn: 'Sve skupine',
+        exportDoneMsg: 'Izvoz preuzet:',
       },
       inquiryTools: {
         searchPlaceholder: 'Pretraži po imenu, e-mailu, poruci ili odgovoru …',
@@ -930,6 +963,18 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       addEvent: 'Novi događaj',
       addNews: 'Nova vijest',
       addGallery: 'Nova fotografija',
+      galleryUpload: {
+        dropTitle: 'Učitaj fotografiju izravno s uređaja',
+        dropHint: 'JPG, PNG ili WebP povlačenjem ili klikom (automatska optimizacija)',
+        pickBtn: 'Odaberi datoteku',
+        processing: 'Obrada slike u tijeku …',
+        uploadedBadge: 'Izravno učitano',
+        urlLabel: 'Ili unesite URL slike / odaberite iz arhive',
+        presetsLabel: 'Predlošci iz arhive društva',
+        errInvalidType: 'Molimo odaberite valjanu slikovnu datoteku (JPG, PNG ili WebP).',
+        errTooLarge: 'Datoteka je prevelika (maks. 25 MB).',
+        errFailed: 'Sliku nije moguće obraditi. Pokušajte s drugom datotekom.',
+      },
       save: 'Spremi',
       cancel: 'Odustani',
       edit: 'Uredi',
@@ -1234,6 +1279,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         contactColLabel: 'Contact',
         actionsColLabel: 'Actions',
         readOnlyLabel: 'Read-only',
+        exportHeading: 'Export member roster as CSV',
+        exportAllBtn: 'All sections',
+        exportDoneMsg: 'Export downloaded:',
       },
       inquiryTools: {
         searchPlaceholder: 'Search by name, email, message, or reply …',
@@ -1275,6 +1323,18 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       addEvent: 'New Event',
       addNews: 'New Post',
       addGallery: 'New Photo',
+      galleryUpload: {
+        dropTitle: 'Upload photo directly from device',
+        dropHint: 'Drag & drop or pick a JPG, PNG, or WebP file (automatically optimized)',
+        pickBtn: 'Choose image file',
+        processing: 'Optimizing image …',
+        uploadedBadge: 'Uploaded directly',
+        urlLabel: 'Or use an image URL / preset',
+        presetsLabel: 'Ensemble archive presets',
+        errInvalidType: 'Please select a valid image file (JPG, PNG, or WebP).',
+        errTooLarge: 'Image file is too large (max 25 MB).',
+        errFailed: 'Could not process this image. Please try another file.',
+      },
       save: 'Save',
       cancel: 'Cancel',
       edit: 'Edit',

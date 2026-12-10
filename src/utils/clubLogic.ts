@@ -223,9 +223,31 @@ export function sanitizeNewsPayload(
   };
 }
 
+export const MAX_GALLERY_IMAGE_URL_LENGTH = 850_000;
+const FALLBACK_GALLERY_IMAGE_URL = '/src/assets/images/hero_folklore_stage_1796750261339.jpg';
+const SAFE_DATA_IMAGE_REGEX = /^data:image\/(?:jpeg|jpg|png|webp|gif|avif);base64,[a-zA-Z0-9+/=]+$/i;
+
+export function isAllowedGalleryImageUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > MAX_GALLERY_IMAGE_URL_LENGTH) return false;
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  if (SAFE_DATA_IMAGE_REGEX.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export function sanitizeGalleryPayload(
   input: Omit<GalleryItem, 'id' | 'authorUid'>,
 ): Omit<GalleryItem, 'id' | 'authorUid'> {
+  const rawImageUrl = input.imageUrl.trim();
+  const safeImageUrl = isAllowedGalleryImageUrl(rawImageUrl)
+    ? rawImageUrl
+    : FALLBACK_GALLERY_IMAGE_URL;
+
   return {
     titleDe: fillMultilingual(input.titleDe, input.titleHr, input.titleEn, 140) || 'Galeriebild',
     titleHr: fillMultilingual(input.titleHr, input.titleDe, input.titleEn, 140) || 'Fotografija',
@@ -235,7 +257,7 @@ export function sanitizeGalleryPayload(
     captionEn: input.captionEn.trim().slice(0, 600),
     category: input.category,
     region: input.region.trim().slice(0, 100),
-    imageUrl: (input.imageUrl.trim() || '/src/assets/images/hero_folklore_stage_1796750261339.jpg').slice(0, 500),
+    imageUrl: safeImageUrl,
     year: input.year.trim().slice(0, 20),
     published: Boolean(input.published),
   };
@@ -854,3 +876,82 @@ export function sanitizeClubMemberPayload(
     note: input.note.trim().slice(0, 400),
   };
 }
+
+function escapeCsvCell(value: string): string {
+  const clean = value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (clean.includes(';') || clean.includes('"') || clean.includes('\n')) {
+    return `"${clean.replace(/"/g, '""')}"`;
+  }
+  return clean;
+}
+
+export function buildMembersExportFilename(
+  group: ClubMemberGroup | 'all',
+  dateStr: string = new Date().toISOString().slice(0, 10),
+): string {
+  const safeDate = DATE_REGEX.test(dateStr) ? dateStr : new Date().toISOString().slice(0, 10);
+  const slugMap: Record<ClubMemberGroup | 'all', string> = {
+    all: 'alle-gruppen',
+    children: 'kindergruppe',
+    youth: 'jugendgruppe',
+    adults: 'erwachsene',
+    tambura: 'tambura',
+  };
+  return `mitglieder-${slugMap[group]}-${safeDate}.csv`;
+}
+
+export function buildMembersCsvExport(input: {
+  members: ClubMember[];
+  group: ClubMemberGroup | 'all';
+  groupLabels: Record<ClubMemberGroup, string>;
+  statusLabels: Record<'active' | 'passive', string>;
+  headers: {
+    memberNumber: string;
+    name: string;
+    group: string;
+    status: string;
+    joinedYear: string;
+    phone: string;
+    email: string;
+    note: string;
+  };
+}): { csvContent: string; rowCount: number } {
+  const filtered = input.members
+    .filter((m) => (input.group === 'all' ? true : m.group === input.group))
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+
+  const headerRow = [
+    input.headers.memberNumber,
+    input.headers.name,
+    input.headers.group,
+    input.headers.status,
+    input.headers.joinedYear,
+    input.headers.phone,
+    input.headers.email,
+    input.headers.note,
+  ]
+    .map(escapeCsvCell)
+    .join(';');
+
+  const dataRows = filtered.map((member) =>
+    [
+      member.memberNumber ?? '',
+      member.name,
+      input.groupLabels[member.group] ?? member.group,
+      input.statusLabels[member.status] ?? member.status,
+      member.joinedYear,
+      member.phone ?? '',
+      member.email,
+      member.note,
+    ]
+      .map(escapeCsvCell)
+      .join(';'),
+  );
+
+  return {
+    csvContent: `\uFEFF${[headerRow, ...dataRows].join('\r\n')}`,
+    rowCount: filtered.length,
+  };
+}
+

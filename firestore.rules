@@ -177,7 +177,7 @@ service cloud.firestore {
         && data.captionEn is string && data.captionEn.size() <= 600
         && data.category in ['stage', 'costumes', 'rehearsal']
         && data.region is string && data.region.size() <= 100
-        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 850000
         && data.year is string && data.year.size() <= 20
         && data.published is bool
         && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128

@@ -70,7 +70,6 @@ import type {
   ClubMemberGroup,
   EventCategory,
   EventItem,
-  GalleryCategory,
   GalleryItem,
   InquiryItem,
   InquiryStatus,
@@ -99,6 +98,7 @@ import {
 import { BoardOverviewTab } from './BoardOverviewTab';
 import { BoardMembersTab } from './BoardMembersTab';
 import { BoardInquiriesTab } from './BoardInquiriesTab';
+import { BoardGalleryForm } from './BoardGalleryForm';
 
 interface BoardPortalModalProps {
   open: boolean;
@@ -1502,141 +1502,14 @@ export function BoardPortalModal({
                   </div>
 
                   {showGalleryForm && (
-                    <form
+                    <BoardGalleryForm
+                      t={t}
+                      galForm={galForm}
+                      presets={PRESET_IMAGES}
+                      onChange={setGalForm}
                       onSubmit={handleSaveGallery}
-                      className="bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl p-5 space-y-4"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <input
-                          required
-                          placeholder="Titel (DE)"
-                          value={galForm.titleDe}
-                          onChange={(e) => setGalForm({ ...galForm, titleDe: e.target.value })}
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                        <input
-                          placeholder="Naslov (HR)"
-                          value={galForm.titleHr}
-                          onChange={(e) => setGalForm({ ...galForm, titleHr: e.target.value })}
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                        <input
-                          placeholder="Title (EN)"
-                          value={galForm.titleEn}
-                          onChange={(e) => setGalForm({ ...galForm, titleEn: e.target.value })}
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <select
-                          value={galForm.category}
-                          onChange={(e) =>
-                            setGalForm({
-                              ...galForm,
-                              category: e.target.value as GalleryCategory,
-                            })
-                          }
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        >
-                          <option value="stage">Bühne / Pozornica</option>
-                          <option value="costumes">Trachten / Narodne nošnje</option>
-                          <option value="rehearsal">Proben / Probe</option>
-                        </select>
-                        <input
-                          placeholder="Region (z. B. Posavina)"
-                          value={galForm.region}
-                          onChange={(e) => setGalForm({ ...galForm, region: e.target.value })}
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                        <input
-                          placeholder="Jahr (z. B. 2026)"
-                          value={galForm.year}
-                          onChange={(e) => setGalForm({ ...galForm, year: e.target.value })}
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg tabular-nums"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <input
-                          required
-                          placeholder="Bild-URL (https://... oder Vereinsarchiv)"
-                          value={galForm.imageUrl}
-                          onChange={(e) => setGalForm({ ...galForm, imageUrl: e.target.value })}
-                          className="w-full px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                        <div className="flex flex-wrap gap-1.5">
-                          {PRESET_IMAGES.map((preset) => (
-                            <button
-                              key={preset.url}
-                              type="button"
-                              onClick={() => setGalForm({ ...galForm, imageUrl: preset.url })}
-                              className="px-2.5 py-1 text-xs bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded hover:border-[#9E1B24] dark:hover:border-[#E0525C] cursor-pointer"
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <textarea
-                          rows={2}
-                          placeholder="Bildtext (DE)"
-                          value={galForm.captionDe}
-                          onChange={(e) =>
-                            setGalForm({ ...galForm, captionDe: e.target.value })
-                          }
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                        <textarea
-                          rows={2}
-                          placeholder="Opis (HR)"
-                          value={galForm.captionHr}
-                          onChange={(e) =>
-                            setGalForm({ ...galForm, captionHr: e.target.value })
-                          }
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                        <textarea
-                          rows={2}
-                          placeholder="Caption (EN)"
-                          value={galForm.captionEn}
-                          onChange={(e) =>
-                            setGalForm({ ...galForm, captionEn: e.target.value })
-                          }
-                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-4">
-                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A1816] dark:text-[#F5F1EB]">
-                          <input
-                            type="checkbox"
-                            checked={galForm.published}
-                            onChange={(e) =>
-                              setGalForm({ ...galForm, published: e.target.checked })
-                            }
-                          />
-                          <span>{t.published}</span>
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowGalleryForm(false)}
-                            className="px-3 py-1.5 text-xs font-semibold text-[#1A1816] dark:text-[#F5F1EB] border border-[#E4DDD3] dark:border-[#332D27] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] cursor-pointer"
-                          >
-                            {t.cancel}
-                          </button>
-                          <button
-                            type="submit"
-                            className="px-4 py-1.5 text-xs font-semibold text-white bg-[#9E1B24] rounded-lg hover:bg-[#82151D] cursor-pointer"
-                          >
-                            {t.save}
-                          </button>
-                        </div>
-                      </div>
-                    </form>
+                      onCancel={() => setShowGalleryForm(false)}
+                    />
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

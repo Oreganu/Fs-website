@@ -4,6 +4,8 @@ import {
   ALL_MEMBER_GROUPS,
   buildDefaultReplyTemplate,
   buildInquiryReplyMailto,
+  buildMembersCsvExport,
+  buildMembersExportFilename,
   canDeleteAdminMember,
   canDeleteBoardInvite,
   canManageMemberGroup,
@@ -17,6 +19,7 @@ import {
   formatDateForLanguage,
   getLocalizedField,
   getManageableMemberGroups,
+  isAllowedGalleryImageUrl,
   isBoardPortalRoute,
   isSuperAdminUser,
   isValidFirebaseUid,
@@ -38,6 +41,7 @@ import {
   validateEmailAuthInput,
   validateInquiryForm,
 } from './clubLogic';
+import { computeResizedDimensions, isValidUploadImageType } from './imageUpload';
 import {
   DEFAULT_EVENTS,
   DEFAULT_GALLERY,
@@ -652,3 +656,122 @@ test('reply template, mailto builder, and clubMember sanitizer enforce constrain
   assert.equal(member.group, 'youth');
   assert.equal(member.phone, '+49 170 555666');
 });
+
+test('gallery image upload helpers validate MIME types, resize proportionally, and accept encoded data URLs', () => {
+  assert.equal(isValidUploadImageType('image/jpeg'), true);
+  assert.equal(isValidUploadImageType('image/webp'), true);
+  assert.equal(isValidUploadImageType('image/svg+xml'), false);
+  assert.equal(isValidUploadImageType('application/pdf'), false);
+
+  assert.deepEqual(computeResizedDimensions(3840, 2560, 1920), { width: 1920, height: 1280 });
+  assert.deepEqual(computeResizedDimensions(2400, 1600, 1200), { width: 1200, height: 800 });
+  assert.deepEqual(computeResizedDimensions(1000, 2000, 1200), { width: 600, height: 1200 });
+  assert.deepEqual(computeResizedDimensions(800, 600, 1200), { width: 800, height: 600 });
+
+  const longValidDataUrl = `data:image/webp;base64,${'A'.repeat(600_000)}`;
+  assert.equal(isAllowedGalleryImageUrl(longValidDataUrl), true);
+  assert.equal(isAllowedGalleryImageUrl('https://example.com/photo.jpg'), true);
+  assert.equal(isAllowedGalleryImageUrl('/src/assets/images/test.jpg'), true);
+  assert.equal(isAllowedGalleryImageUrl('javascript:alert(1)'), false);
+  assert.equal(isAllowedGalleryImageUrl('data:text/html;base64,PGgxPkZhaWw8L2gxPg=='), false);
+
+  const sanitizedUploaded = sanitizeGalleryPayload({
+    titleDe: 'Auftritt in Zagreb',
+    titleHr: 'Nastup u Zagrebu',
+    titleEn: 'Stage in Zagreb',
+    captionDe: 'Live-Upload',
+    captionHr: '',
+    captionEn: '',
+    category: 'stage',
+    region: 'Slavonija',
+    imageUrl: longValidDataUrl,
+    year: '2026',
+    published: true,
+  });
+  assert.equal(sanitizedUploaded.imageUrl, longValidDataUrl);
+});
+
+test('buildMembersCsvExport filters by group, formats BOM/CSV safely, and builds clean filenames', () => {
+  const sampleMembers: ClubMember[] = [
+    {
+      id: 'm1',
+      memberNumber: '102',
+      name: 'Zoran Šimunović',
+      group: 'youth',
+      status: 'active',
+      joinedYear: '2022',
+      phone: '+49 170 1111111',
+      email: 'zoran@example.com',
+      note: 'Probe "Freitag"; Vertretung',
+    },
+    {
+      id: 'm2',
+      memberNumber: '101',
+      name: 'Ana Kovačević',
+      group: 'youth',
+      status: 'passive',
+      joinedYear: '2020',
+      phone: '+49 170 2222222',
+      email: 'ana@example.com',
+      note: '',
+    },
+    {
+      id: 'm3',
+      memberNumber: '201',
+      name: 'Luka Babić',
+      group: 'tambura',
+      status: 'active',
+      joinedYear: '2019',
+      phone: '',
+      email: '',
+      note: 'Bisernica',
+    },
+  ];
+
+  const groupLabels = {
+    children: 'Kindergruppe',
+    youth: 'Jugendgruppe',
+    adults: 'Erwachsenen-Ensemble',
+    tambura: 'Tambura-Orchester',
+  };
+  const statusLabels = { active: 'Aktiv', passive: 'Passiv' };
+  const headers = {
+    memberNumber: 'Nr.',
+    name: 'Name',
+    group: 'Gruppe',
+    status: 'Status',
+    joinedYear: 'Eintritt',
+    phone: 'Telefon',
+    email: 'E-Mail',
+    note: 'Notiz',
+  };
+
+  const youthExport = buildMembersCsvExport({
+    members: sampleMembers,
+    group: 'youth',
+    groupLabels,
+    statusLabels,
+    headers,
+  });
+
+  assert.equal(youthExport.rowCount, 2);
+  assert.ok(youthExport.csvContent.startsWith('\uFEFFNr.;Name;Gruppe;Status;Eintritt;Telefon;E-Mail;Notiz'));
+  const lines = youthExport.csvContent.split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.ok(lines[1].startsWith('101;Ana Kovačević;Jugendgruppe;Passiv;2020;'));
+  assert.ok(lines[2].includes('"Probe ""Freitag""; Vertretung"'));
+
+  const allExport = buildMembersCsvExport({
+    members: sampleMembers,
+    group: 'all',
+    groupLabels,
+    statusLabels,
+    headers,
+  });
+  assert.equal(allExport.rowCount, 3);
+
+  assert.equal(buildMembersExportFilename('youth', '2026-12-10'), 'mitglieder-jugendgruppe-2026-12-10.csv');
+  assert.equal(buildMembersExportFilename('tambura', '2026-12-10'), 'mitglieder-tambura-2026-12-10.csv');
+  assert.equal(buildMembersExportFilename('all', '2026-12-10'), 'mitglieder-alle-gruppen-2026-12-10.csv');
+});
+
