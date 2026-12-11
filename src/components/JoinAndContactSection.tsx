@@ -3,6 +3,7 @@ import { CheckCircle2, Mail, MapPin, Phone, Clock, ExternalLink, Instagram } fro
 import type { TranslationBundle } from '../data/translations';
 import type { InquiryGroup, InquiryType, Language, SiteSettings } from '../types/club';
 import { submitPublicInquiry } from '../services/firestoreService';
+import { notifyNewInquiryEmail } from '../services/mailService';
 import {
   type InquiryValidationErrors,
   normalizeInstagramLink,
@@ -81,7 +82,12 @@ export function JoinAndContactSection({
     setErrors({});
     setSubmitting(true);
     try {
-      await submitPublicInquiry(validation.sanitized);
+      const inquiryId = await submitPublicInquiry(validation.sanitized);
+      void notifyNewInquiryEmail({
+        inquiryId,
+        ...validation.sanitized,
+        clubName: settings.clubName || 'FA Fra Filip Grabovac',
+      });
       setSubmitted(true);
       setName('');
       setEmail('');

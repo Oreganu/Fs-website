@@ -215,6 +215,8 @@ export interface TranslationBundle {
       exportHeading: string;
       exportAllBtn: string;
       exportDoneMsg: string;
+      scopedStatsHint: string;
+      noAssignedGroupsHint: string;
     };
     inquiryTools: {
       searchPlaceholder: string;
@@ -231,6 +233,7 @@ export interface TranslationBundle {
       resetFilters: string;
       showingCount: string;
       noMatches: string;
+      noAssignedGroupsHint: string;
       replyBtn: string;
       editReplyBtn: string;
       replyComposerTitle: string;
@@ -244,6 +247,12 @@ export interface TranslationBundle {
       replySavedMsg: string;
       repliedBadge: string;
       repliedByPrefix: string;
+      newCountLabel: string;
+      contactedCountLabel: string;
+      retentionScheduledPrefix: string;
+      retentionWarningSentBadge: string;
+      smtpActiveNotice: string;
+      smtpInactiveNotice: string;
     };
     seedTitle: string;
     seedDesc: string;
@@ -271,6 +280,10 @@ export interface TranslationBundle {
     cancel: string;
     edit: string;
     delete: string;
+    moveUp: string;
+    moveDown: string;
+    orderLabel: string;
+    orderSaved: string;
     published: string;
     draft: string;
     statusLabels: Record<InquiryStatus, string>;
@@ -556,7 +569,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         allowedGroupsLabel: 'Freigeschaltete Gruppen',
         allGroupsLabel: 'Alle Sektionen (Super-Admin)',
         noMemberWriteRightsHint:
-          'Dieses Konto darf Mitglieder einsehen, hat aber aktuell keine Bearbeitungsrechte für eine einzelne Gruppe.',
+          'Diesem Konto ist aktuell keine Gruppe zugewiesen. Daher können keine Mitglieder eingesehen, bearbeitet oder exportiert werden.',
         noMemberGroupMatches: 'Keine Mitglieder für den aktuellen Filter gefunden.',
         contactColLabel: 'Kontakt',
         actionsColLabel: 'Aktionen',
@@ -564,6 +577,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         exportHeading: 'Mitgliederliste als CSV exportieren',
         exportAllBtn: 'Alle Gruppen',
         exportDoneMsg: 'Export heruntergeladen:',
+        scopedStatsHint: 'Es werden nur Kennzahlen deiner freigeschalteten Gruppen angezeigt.',
+        noAssignedGroupsHint:
+          'Diesem Konto ist noch keine Gruppe zugewiesen. Bitte wende dich an den Super-Admin.',
       },
       inquiryTools: {
         searchPlaceholder: 'Suche nach Name, E-Mail, Nachricht oder Antwort …',
@@ -580,6 +596,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         resetFilters: 'Filter zurücksetzen',
         showingCount: 'Anfragen sichtbar',
         noMatches: 'Keine Anfragen entsprechen den aktuellen Filterkriterien.',
+        noAssignedGroupsHint:
+          'Diesem Konto ist aktuell keine Gruppe zugewiesen. Daher sind keine Gruppen-Anfragen sichtbar.',
         replyBtn: 'Direkt antworten',
         editReplyBtn: 'Antwort bearbeiten',
         replyComposerTitle: 'Direkte Antwort verfassen',
@@ -593,6 +611,14 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         replySavedMsg: 'Antwort gespeichert und Status aktualisiert.',
         repliedBadge: 'Beantwortet',
         repliedByPrefix: 'Antwort von',
+        newCountLabel: 'Neu',
+        contactedCountLabel: 'Kontaktiert',
+        retentionScheduledPrefix: 'Auto-Löschung (6 Mon.) am',
+        retentionWarningSentBadge: 'Vorwarnung per E-Mail gesendet',
+        smtpActiveNotice:
+          'E-Mail-Versand aktiv: Alle freigeschalteten Gruppenmitglieder erhalten automatisch eine E-Mail bei neuen Anfragen sowie vor der 6-Monats-Löschung erledigter Anfragen.',
+        smtpInactiveNotice:
+          'Automatischer E-Mail-Versand pausiert (SMTP-Serverdaten fehlen in den Secrets). Erledigte Anfragen werden erst nach Versand einer Vorwarn-E-Mail gelöscht.',
       },
       seedTitle: 'Datenbank-Startbefüllung',
       seedDesc:
@@ -621,6 +647,10 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       cancel: 'Abbrechen',
       edit: 'Bearbeiten',
       delete: 'Löschen',
+      moveUp: 'Nach oben',
+      moveDown: 'Nach unten',
+      orderLabel: 'Position / Reihenfolge',
+      orderSaved: 'Reihenfolge gespeichert.',
       published: 'Veröffentlicht',
       draft: 'Entwurf',
       statusLabels: {
@@ -645,8 +675,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         'Diesem Vorstandskonto sind derzeit keine Einzelberechtigungen zugewiesen. Bitte wende dich an den Super-Admin.',
       permissionsUpdated: 'Berechtigungen aktualisiert.',
       permissionsHeading: 'Berechtigungen',
-      memberGroupsHeading: 'Erlaubte Mitgliedergruppen',
-      memberGroupsEmptyHint: 'Bitte mindestens eine Gruppe wählen, damit Mitglieder bearbeitet werden können.',
+      memberGroupsHeading: 'Erlaubte Gruppen (Mitglieder, Anfragen & Statistiken)',
+      memberGroupsEmptyHint:
+        'Bitte mindestens eine Gruppe wählen, damit Mitglieder, Anfragen und Statistiken sichtbar sind.',
       permLabels: {
         manageEvents: 'Termine',
         manageNews: 'Neuigkeiten',
@@ -914,7 +945,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         allowedGroupsLabel: 'Dopuštene skupine',
         allGroupsLabel: 'Sve sekcije (Super-admin)',
         noMemberWriteRightsHint:
-          'Ovaj račun može pregledavati članove, ali trenutačno nema ovlasti za uređivanje pojedine skupine.',
+          'Ovom računu trenutačno nije dodijeljena nijedna skupina pa članove nije moguće pregledavati, uređivati niti izvoziti.',
         noMemberGroupMatches: 'Nema članova za odabrani filtar.',
         contactColLabel: 'Kontakt',
         actionsColLabel: 'Radnje',
@@ -922,6 +953,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         exportHeading: 'Izvoz popisa članova u CSV',
         exportAllBtn: 'Sve skupine',
         exportDoneMsg: 'Izvoz preuzet:',
+        scopedStatsHint: 'Prikazuju se samo podaci za vaše odobrene skupine.',
+        noAssignedGroupsHint:
+          'Ovom računu još nije dodijeljena nijedna skupina. Obratite se super-adminu.',
       },
       inquiryTools: {
         searchPlaceholder: 'Pretraži po imenu, e-mailu, poruci ili odgovoru …',
@@ -938,6 +972,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         resetFilters: 'Poništi filtre',
         showingCount: 'vidljivih upita',
         noMatches: 'Nijedan upit ne odgovara odabranim filtrima.',
+        noAssignedGroupsHint:
+          'Ovom računu trenutačno nije dodijeljena nijedna skupina pa upiti nisu vidljivi.',
         replyBtn: 'Odgovori izravno',
         editReplyBtn: 'Uredi odgovor',
         replyComposerTitle: 'Sastavi izravni odgovor',
@@ -951,6 +987,14 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         replySavedMsg: 'Odgovor je spremljen i status ažuriran.',
         repliedBadge: 'Odgovoreno',
         repliedByPrefix: 'Odgovorio/la',
+        newCountLabel: 'Novo',
+        contactedCountLabel: 'Kontaktirano',
+        retentionScheduledPrefix: 'Automatsko brisanje (6 mj.)',
+        retentionWarningSentBadge: 'Upozorenje poslano e-mailom',
+        smtpActiveNotice:
+          'Slanje e-mailova je aktivno: Ovlašteni članovi skupine automatski primaju e-mail za nove upite i prije brisanja riješenih upita nakon 6 mjeseci.',
+        smtpInactiveNotice:
+          'Slanje e-mailova pauzirano (nedostaju SMTP podaci u tajnama). Riješeni upiti neće biti obrisani prije uspješnog slanja e-mail upozorenja.',
       },
       seedTitle: 'Početno punjenje baze',
       seedDesc:
@@ -979,6 +1023,10 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       cancel: 'Odustani',
       edit: 'Uredi',
       delete: 'Obriši',
+      moveUp: 'Pomakni gore',
+      moveDown: 'Pomakni dolje',
+      orderLabel: 'Redoslijed / Pozicija',
+      orderSaved: 'Redoslijed je spremljen.',
       published: 'Objavljeno',
       draft: 'Skica',
       statusLabels: {
@@ -1003,8 +1051,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         'Ovom računu uprave trenutačno nisu dodijeljene pojedinačne ovlasti. Obratite se super-adminu.',
       permissionsUpdated: 'Ovlasti su ažurirane.',
       permissionsHeading: 'Ovlasti',
-      memberGroupsHeading: 'Dopuštene skupine članova',
-      memberGroupsEmptyHint: 'Odaberite barem jednu skupinu kako bi članovi mogli biti uređivani.',
+      memberGroupsHeading: 'Dopuštene skupine (Članovi, upiti i statistika)',
+      memberGroupsEmptyHint:
+        'Odaberite barem jednu skupinu kako bi članovi, upiti i statistika bili vidljivi.',
       permLabels: {
         manageEvents: 'Nastupi',
         manageNews: 'Vijesti',
@@ -1274,7 +1323,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         allowedGroupsLabel: 'Assigned sections',
         allGroupsLabel: 'All sections (Super Admin)',
         noMemberWriteRightsHint:
-          'This account can view members, but currently has no write permission for any individual group.',
+          'No section is currently assigned to this account, so no members can be viewed, edited, or exported.',
         noMemberGroupMatches: 'No members match the current filters.',
         contactColLabel: 'Contact',
         actionsColLabel: 'Actions',
@@ -1282,6 +1331,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         exportHeading: 'Export member roster as CSV',
         exportAllBtn: 'All sections',
         exportDoneMsg: 'Export downloaded:',
+        scopedStatsHint: 'Only statistics for your assigned sections are shown.',
+        noAssignedGroupsHint:
+          'No section is assigned to this account yet. Please contact the Super Admin.',
       },
       inquiryTools: {
         searchPlaceholder: 'Search by name, email, message, or reply …',
@@ -1298,6 +1350,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         resetFilters: 'Reset filters',
         showingCount: 'inquiries shown',
         noMatches: 'No inquiries match the current filter criteria.',
+        noAssignedGroupsHint:
+          'No section is currently assigned to this account, so no group inquiries are visible.',
         replyBtn: 'Reply directly',
         editReplyBtn: 'Edit reply',
         replyComposerTitle: 'Compose direct reply',
@@ -1311,6 +1365,14 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         replySavedMsg: 'Reply saved and inquiry status updated.',
         repliedBadge: 'Replied',
         repliedByPrefix: 'Replied by',
+        newCountLabel: 'New',
+        contactedCountLabel: 'Contacted',
+        retentionScheduledPrefix: 'Auto-deletion (6 mo) on',
+        retentionWarningSentBadge: 'Warning email sent',
+        smtpActiveNotice:
+          'Email notifications active: Authorized group members automatically receive emails for new inquiries and before 6-month cleanup of resolved inquiries.',
+        smtpInactiveNotice:
+          'Automatic emails paused (SMTP credentials missing in Secrets). Resolved inquiries are protected from deletion until the warning email has been sent.',
       },
       seedTitle: 'Starter Database Content',
       seedDesc:
@@ -1339,6 +1401,10 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       cancel: 'Cancel',
       edit: 'Edit',
       delete: 'Delete',
+      moveUp: 'Move up',
+      moveDown: 'Move down',
+      orderLabel: 'Position / Order',
+      orderSaved: 'Order saved.',
       published: 'Published',
       draft: 'Draft',
       statusLabels: {
@@ -1363,8 +1429,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         'No individual permissions are currently assigned to this board account. Please contact the Super Admin.',
       permissionsUpdated: 'Permissions updated.',
       permissionsHeading: 'Permissions',
-      memberGroupsHeading: 'Allowed Member Groups',
-      memberGroupsEmptyHint: 'Select at least one group to allow managing members in those sections.',
+      memberGroupsHeading: 'Allowed Sections (Members, Inquiries & Stats)',
+      memberGroupsEmptyHint:
+        'Select at least one section so members, inquiries, and statistics are accessible.',
       permLabels: {
         manageEvents: 'Events',
         manageNews: 'News',

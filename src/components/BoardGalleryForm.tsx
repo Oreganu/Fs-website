@@ -96,7 +96,7 @@ export function BoardGalleryForm({
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <select
           value={galForm.category}
           onChange={(e) =>
@@ -121,6 +121,24 @@ export function BoardGalleryForm({
           placeholder="Jahr (z. B. 2026)"
           value={galForm.year}
           onChange={(e) => onChange({ ...galForm, year: e.target.value })}
+          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg tabular-nums"
+        />
+        <input
+          type="number"
+          min={1}
+          max={100000}
+          aria-label={t.orderLabel}
+          placeholder={t.orderLabel}
+          value={galForm.sortOrder ?? ''}
+          onChange={(e) =>
+            onChange({
+              ...galForm,
+              sortOrder:
+                e.target.value === ''
+                  ? undefined
+                  : Math.max(1, Math.min(100000, Math.trunc(Number(e.target.value) || 1))),
+            })
+          }
           className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg tabular-nums"
         />
       </div>

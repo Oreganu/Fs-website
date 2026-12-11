@@ -34,6 +34,7 @@ export interface NewsItem {
   date: string; // YYYY-MM-DD
   category: NewsCategory;
   published: boolean;
+  sortOrder?: number;
   authorUid?: string;
 }
 
@@ -50,6 +51,7 @@ export interface GalleryItem {
   imageUrl: string;
   year: string;
   published: boolean;
+  sortOrder?: number;
   authorUid?: string;
 }
 
@@ -68,6 +70,8 @@ export interface InquiryItem {
   replyMessage?: string;
   repliedByEmail?: string;
   repliedAt?: unknown;
+  resolvedAt?: unknown;
+  retentionWarningSentAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

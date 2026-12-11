@@ -3,7 +3,6 @@ import { Download, Pencil, Phone, Plus, Search, ShieldCheck, Trash2, Users } fro
 import type { TranslationBundle } from '../data/translations';
 import type { ClubMember, ClubMemberGroup, ClubMemberStatus } from '../types/club';
 import {
-  ALL_MEMBER_GROUPS,
   buildMembersCsvExport,
   buildMembersExportFilename,
 } from '../utils/clubLogic';
@@ -52,6 +51,20 @@ export function BoardMembersTab({
       setGroup(manageableGroups[0]);
     }
   }, [manageableGroups, group]);
+
+  useEffect(() => {
+    if (groupFilter !== 'all' && !manageableGroups.includes(groupFilter)) {
+      setGroupFilter('all');
+    }
+  }, [groupFilter, manageableGroups]);
+
+  const visibleMembers = useMemo(
+    () => clubMembers.filter((m) => manageableGroups.includes(m.group)),
+    [clubMembers, manageableGroups],
+  );
+
+  const effectiveGroupFilter: ClubMemberGroup | 'all' =
+    manageableGroups.length === 1 ? manageableGroups[0] : groupFilter;
 
   const groupLabel = (g: ClubMemberGroup): string =>
     g === 'tambura' ? t.overview.groupTambura : joinGroups[g];
@@ -148,8 +161,8 @@ export function BoardMembersTab({
 
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return clubMembers
-      .filter((m) => (groupFilter === 'all' ? true : m.group === groupFilter))
+    return visibleMembers
+      .filter((m) => (effectiveGroupFilter === 'all' ? true : m.group === effectiveGroupFilter))
       .filter((m) => {
         if (!q) return true;
         return [
@@ -166,7 +179,7 @@ export function BoardMembersTab({
       })
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
-  }, [clubMembers, groupFilter, search]);
+  }, [visibleMembers, effectiveGroupFilter, search]);
 
   const countsByGroup = useMemo(() => {
     const counts: Record<ClubMemberGroup, number> = {
@@ -175,16 +188,19 @@ export function BoardMembersTab({
       adults: 0,
       tambura: 0,
     };
-    for (const member of clubMembers) {
+    for (const member of visibleMembers) {
       if (member.group in counts) counts[member.group] += 1;
     }
     return counts;
-  }, [clubMembers]);
+  }, [visibleMembers]);
 
   const handleExportCsv = (targetGroup: ClubMemberGroup | 'all') => {
+    if (manageableGroups.length === 0) return;
+    if (targetGroup !== 'all' && !manageableGroups.includes(targetGroup)) return;
     const { csvContent, rowCount } = buildMembersCsvExport({
-      members: clubMembers,
+      members: visibleMembers,
       group: targetGroup,
+      allowedGroups: manageableGroups,
       groupLabels: {
         children: joinGroups.children,
         youth: joinGroups.youth,
@@ -383,100 +399,110 @@ export function BoardMembersTab({
         )}
       </div>
 
-      {/* Filter Bar */}
-      <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search
-              className="w-4 h-4 text-[#5C554E] dark:text-[#B5ACA3] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.overview.searchMembersPlaceholder}
-              aria-label={t.overview.searchMembersPlaceholder}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-            />
-          </div>
-
-          <select
-            aria-label={t.overview.memberGroupLabel}
-            value={groupFilter}
-            onChange={(e) => setGroupFilter(e.target.value as ClubMemberGroup | 'all')}
-            className="px-3 py-2 text-xs font-semibold bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
-          >
-            <option value="all">{t.overview.filterAllGroups}</option>
-            {ALL_MEMBER_GROUPS.map((g) => (
-              <option key={g} value={g}>
-                {groupLabel(g)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <p className="text-xs text-[#5C554E] dark:text-[#B5ACA3] tabular-nums whitespace-nowrap">
-          {filteredMembers.length} / {clubMembers.length} {t.overview.membersColLabel}
-        </p>
-      </div>
-
-      {/* Per-Group CSV Export Bar */}
-      <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-[#1A1816] dark:text-[#F5F1EB] inline-flex items-center gap-1.5">
-            <Download className="w-3.5 h-3.5 text-[#9E1B24] dark:text-[#E0525C]" aria-hidden="true" />
-            <span>{t.overview.exportHeading}</span>
-          </p>
-          {exportMessage && (
-            <p className="text-[11px] font-semibold text-[#14532D] dark:text-[#6EE7B7]">
-              {exportMessage}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {ALL_MEMBER_GROUPS.map((g) => {
-            const count = countsByGroup[g];
-            return (
-              <button
-                key={g}
-                type="button"
-                disabled={count === 0}
-                onClick={() => handleExportCsv(g)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:border-[#9E1B24] dark:hover:border-[#E0525C] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer tabular-nums"
-              >
-                <Download className="w-3 h-3 text-[#9E1B24] dark:text-[#E0525C]" aria-hidden="true" />
-                <span>
-                  {groupLabel(g)} ({count})
-                </span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            disabled={clubMembers.length === 0}
-            onClick={() => handleExportCsv('all')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#9E1B24]/10 dark:bg-[#9E1B24]/25 border border-[#9E1B24]/30 dark:border-[#E0525C]/40 text-[#9E1B24] dark:text-[#FCA5A5] rounded-lg hover:bg-[#9E1B24]/20 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer tabular-nums"
-          >
-            <Download className="w-3 h-3" aria-hidden="true" />
-            <span>
-              {t.overview.exportAllBtn} ({clubMembers.length})
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Member List / Table */}
-      {clubMembers.length === 0 ? (
+      {manageableGroups.length === 0 ? (
         <div className="p-6 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl text-sm text-[#5C554E] dark:text-[#B5ACA3]">
-          {t.overview.membersEmpty}
-        </div>
-      ) : filteredMembers.length === 0 ? (
-        <div className="p-6 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl text-sm text-[#5C554E] dark:text-[#B5ACA3]">
-          {t.overview.noMemberGroupMatches}
+          {t.overview.noMemberWriteRightsHint}
         </div>
       ) : (
+        <>
+          {/* Filter Bar */}
+          <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 flex-1">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search
+                  className="w-4 h-4 text-[#5C554E] dark:text-[#B5ACA3] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t.overview.searchMembersPlaceholder}
+                  aria-label={t.overview.searchMembersPlaceholder}
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
+                />
+              </div>
+
+              <select
+                aria-label={t.overview.memberGroupLabel}
+                value={effectiveGroupFilter}
+                onChange={(e) => setGroupFilter(e.target.value as ClubMemberGroup | 'all')}
+                className="px-3 py-2 text-xs font-semibold bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
+              >
+                {manageableGroups.length > 1 && (
+                  <option value="all">{t.overview.filterAllGroups}</option>
+                )}
+                {manageableGroups.map((g) => (
+                  <option key={g} value={g}>
+                    {groupLabel(g)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="text-xs text-[#5C554E] dark:text-[#B5ACA3] tabular-nums whitespace-nowrap">
+              {filteredMembers.length} / {visibleMembers.length} {t.overview.membersColLabel}
+            </p>
+          </div>
+
+          {/* Per-Group CSV Export Bar */}
+          <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#1A1816] dark:text-[#F5F1EB] inline-flex items-center gap-1.5">
+                <Download className="w-3.5 h-3.5 text-[#9E1B24] dark:text-[#E0525C]" aria-hidden="true" />
+                <span>{t.overview.exportHeading}</span>
+              </p>
+              {exportMessage && (
+                <p className="text-[11px] font-semibold text-[#14532D] dark:text-[#6EE7B7]">
+                  {exportMessage}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {manageableGroups.map((g) => {
+                const count = countsByGroup[g];
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    disabled={count === 0}
+                    onClick={() => handleExportCsv(g)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:border-[#9E1B24] dark:hover:border-[#E0525C] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer tabular-nums"
+                  >
+                    <Download className="w-3 h-3 text-[#9E1B24] dark:text-[#E0525C]" aria-hidden="true" />
+                    <span>
+                      {groupLabel(g)} ({count})
+                    </span>
+                  </button>
+                );
+              })}
+              {manageableGroups.length > 1 && (
+                <button
+                  type="button"
+                  disabled={visibleMembers.length === 0}
+                  onClick={() => handleExportCsv('all')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#9E1B24]/10 dark:bg-[#9E1B24]/25 border border-[#9E1B24]/30 dark:border-[#E0525C]/40 text-[#9E1B24] dark:text-[#FCA5A5] rounded-lg hover:bg-[#9E1B24]/20 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer tabular-nums"
+                >
+                  <Download className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    {t.overview.exportAllBtn} ({visibleMembers.length})
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Member List / Table */}
+          {visibleMembers.length === 0 ? (
+            <div className="p-6 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl text-sm text-[#5C554E] dark:text-[#B5ACA3]">
+              {t.overview.membersEmpty}
+            </div>
+          ) : filteredMembers.length === 0 ? (
+            <div className="p-6 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl text-sm text-[#5C554E] dark:text-[#B5ACA3]">
+              {t.overview.noMemberGroupMatches}
+            </div>
+          ) : (
         <div className="bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl overflow-hidden">
           {/* Desktop Structured Table */}
           <div className="hidden md:block">
@@ -668,6 +694,8 @@ export function BoardMembersTab({
             })}
           </ul>
         </div>
+          )}
+        </>
       )}
     </div>
   );

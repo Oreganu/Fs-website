@@ -53,6 +53,20 @@ export function filterAndSortEvents(
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export const MAX_SORT_ORDER = 100_000;
+
+export function sanitizeSortOrder(value: unknown, fallback = 1): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) {
+    return Math.max(0, Math.min(MAX_SORT_ORDER, Math.trunc(fallback)));
+  }
+  return Math.max(0, Math.min(MAX_SORT_ORDER, Math.trunc(numeric)));
+}
+
+function hasFiniteSortOrder(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function filterAndSortNews(
   items: NewsItem[],
   includeUnpublished = false,
@@ -60,7 +74,20 @@ export function filterAndSortNews(
   return items
     .filter((item) => (includeUnpublished ? true : item.published))
     .slice()
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => {
+      const aOrder = a.sortOrder;
+      const bOrder = b.sortOrder;
+      const aHas = hasFiniteSortOrder(aOrder);
+      const bHas = hasFiniteSortOrder(bOrder);
+      if (aHas && bHas && aOrder !== bOrder) {
+        return aOrder - bOrder;
+      }
+      if (aHas !== bHas) {
+        return aHas ? -1 : 1;
+      }
+      const dateDiff = b.date.localeCompare(a.date);
+      return dateDiff !== 0 ? dateDiff : a.id.localeCompare(b.id);
+    });
 }
 
 export function filterGalleryItems(
@@ -70,7 +97,64 @@ export function filterGalleryItems(
 ): GalleryItem[] {
   return items
     .filter((item) => (includeUnpublished ? true : item.published))
-    .filter((item) => (category === 'all' ? true : item.category === category));
+    .filter((item) => (category === 'all' ? true : item.category === category))
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const aOrder = a.item.sortOrder;
+      const bOrder = b.item.sortOrder;
+      const aHas = hasFiniteSortOrder(aOrder);
+      const bHas = hasFiniteSortOrder(bOrder);
+      if (aHas && bHas && aOrder !== bOrder) {
+        return aOrder - bOrder;
+      }
+      if (aHas !== bHas) {
+        return aHas ? -1 : 1;
+      }
+      return a.index - b.index;
+    })
+    .map((entry) => entry.item);
+}
+
+export function getNextSortOrder(items: { sortOrder?: number }[]): number {
+  if (items.length === 0) return 1;
+  let maxOrder = items.length;
+  for (const item of items) {
+    if (hasFiniteSortOrder(item.sortOrder)) {
+      maxOrder = Math.max(maxOrder, Math.trunc(item.sortOrder));
+    }
+  }
+  return Math.min(MAX_SORT_ORDER, Math.max(1, maxOrder + 1));
+}
+
+export function reorderItemsByDirection<T extends { id: string; sortOrder?: number }>(
+  orderedItems: T[],
+  itemId: string,
+  direction: 'up' | 'down',
+): { reordered: T[]; updates: { id: string; sortOrder: number }[] } {
+  const index = orderedItems.findIndex((item) => item.id === itemId);
+  if (index === -1) {
+    return { reordered: orderedItems, updates: [] };
+  }
+  const targetIndex = direction === 'up' ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= orderedItems.length) {
+    return { reordered: orderedItems, updates: [] };
+  }
+
+  const swapped = orderedItems.slice();
+  const temp = swapped[index];
+  swapped[index] = swapped[targetIndex];
+  swapped[targetIndex] = temp;
+
+  const updates: { id: string; sortOrder: number }[] = [];
+  const reordered = swapped.map((item, idx) => {
+    const nextOrder = Math.min(MAX_SORT_ORDER, idx + 1);
+    if (item.sortOrder !== nextOrder) {
+      updates.push({ id: item.id, sortOrder: nextOrder });
+    }
+    return { ...item, sortOrder: nextOrder };
+  });
+
+  return { reordered, updates };
 }
 
 export function formatDateForLanguage(dateStr: string, lang: Language): string {
@@ -220,6 +304,7 @@ export function sanitizeNewsPayload(
     date: safeDate,
     category: input.category,
     published: Boolean(input.published),
+    sortOrder: sanitizeSortOrder(input.sortOrder, 1),
   };
 }
 
@@ -260,6 +345,7 @@ export function sanitizeGalleryPayload(
     imageUrl: safeImageUrl,
     year: input.year.trim().slice(0, 20),
     published: Boolean(input.published),
+    sortOrder: sanitizeSortOrder(input.sortOrder, 1),
   };
 }
 
@@ -433,6 +519,14 @@ export const ALL_MEMBER_GROUPS: ClubMemberGroup[] = [
   'tambura',
 ];
 
+export const ALL_INQUIRY_GROUPS: InquiryGroup[] = [
+  'children',
+  'youth',
+  'adults',
+  'tambura',
+  'general',
+];
+
 export const SUPER_ADMIN_PERMISSIONS: BoardPermissions = {
   manageEvents: true,
   manageNews: true,
@@ -566,6 +660,69 @@ export function canManageMemberGroup(
   return normalizeMemberGroups(auth.memberGroups).includes(group as ClubMemberGroup);
 }
 
+export function getAllowedInquiryGroups(auth: {
+  isSuperAdmin: boolean;
+  permissions: BoardPermissions;
+  memberGroups: ClubMemberGroup[];
+}): InquiryGroup[] {
+  if (auth.isSuperAdmin) {
+    return [...ALL_INQUIRY_GROUPS];
+  }
+  if (!auth.permissions.manageInquiries) {
+    return [];
+  }
+  return normalizeMemberGroups(auth.memberGroups);
+}
+
+export function canViewInquiryGroup(
+  auth: {
+    isSuperAdmin: boolean;
+    permissions: BoardPermissions;
+    memberGroups: ClubMemberGroup[];
+  },
+  group: string,
+): boolean {
+  return (getAllowedInquiryGroups(auth) as string[]).includes(group);
+}
+
+export function filterInquiriesByAuth(
+  inquiries: InquiryItem[],
+  auth: {
+    isSuperAdmin: boolean;
+    permissions: BoardPermissions;
+    memberGroups: ClubMemberGroup[];
+  },
+): InquiryItem[] {
+  const allowed = new Set<string>(getAllowedInquiryGroups(auth));
+  return inquiries.filter((inq) => allowed.has(inq.group));
+}
+
+export function filterClubMembersByManageableGroups(
+  members: ClubMember[],
+  auth: {
+    isSuperAdmin: boolean;
+    permissions: BoardPermissions;
+    memberGroups: ClubMemberGroup[];
+  },
+): ClubMember[] {
+  const allowed = new Set<string>(getManageableMemberGroups(auth));
+  return members.filter((m) => allowed.has(m.group));
+}
+
+export function getVisibleStatisticGroups(auth: {
+  isSuperAdmin: boolean;
+  permissions: BoardPermissions;
+  memberGroups: ClubMemberGroup[];
+}): InquiryGroup[] {
+  if (auth.isSuperAdmin) {
+    return [...ALL_INQUIRY_GROUPS];
+  }
+  if (!auth.permissions.manageMembers && !auth.permissions.manageInquiries) {
+    return [];
+  }
+  return normalizeMemberGroups(auth.memberGroups);
+}
+
 export function canDeleteBoardInvite(
   actorEmail: string | null | undefined,
   targetEmail: string,
@@ -665,6 +822,182 @@ export function filterAndSortInquiries(
     });
 }
 
+export function countOpenInquiries(inquiries: InquiryItem[]): number {
+  let count = 0;
+  for (const inq of inquiries) {
+    if (inq.status !== 'resolved') {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function countInquiriesByOpenStatus(inquiries: InquiryItem[]): {
+  newCount: number;
+  contactedCount: number;
+} {
+  let newCount = 0;
+  let contactedCount = 0;
+  for (const inq of inquiries) {
+    if (inq.status === 'new') {
+      newCount += 1;
+    } else if (inq.status === 'contacted') {
+      contactedCount += 1;
+    }
+  }
+  return { newCount, contactedCount };
+}
+
+export const DAY_IN_MS = 24 * 60 * 60 * 1000;
+export const INQUIRY_RETENTION_DAYS = 180; // 6 months
+export const INQUIRY_WARNING_LEAD_DAYS = 14; // Warn 14 days before 6-month deletion
+export const INQUIRY_POST_WARNING_GRACE_DAYS = 7; // Minimum time after warning email before deletion
+
+export interface InquiryRetentionCandidate {
+  inquiry: InquiryItem;
+  resolvedAtMs: number;
+  warningSentAtMs: number;
+  scheduledDeleteAtMs: number;
+}
+
+export function getInquiryResolvedTimestamp(inq: InquiryItem): number {
+  if (inq.status !== 'resolved') return 0;
+  return (
+    timestampToMillis(inq.resolvedAt) ||
+    timestampToMillis(inq.updatedAt) ||
+    timestampToMillis(inq.createdAt)
+  );
+}
+
+export function getInquiryDeletionTimestamp(
+  inq: InquiryItem,
+  nowMs: number = Date.now(),
+): number {
+  const resolvedMs = getInquiryResolvedTimestamp(inq);
+  if (resolvedMs <= 0) return 0;
+  const sixMonthMs = resolvedMs + INQUIRY_RETENTION_DAYS * DAY_IN_MS;
+  const warningSentMs = timestampToMillis(inq.retentionWarningSentAt);
+  if (warningSentMs > 0) {
+    return Math.max(sixMonthMs, warningSentMs + INQUIRY_POST_WARNING_GRACE_DAYS * DAY_IN_MS);
+  }
+  return Math.max(sixMonthMs, nowMs + INQUIRY_POST_WARNING_GRACE_DAYS * DAY_IN_MS);
+}
+
+export function evaluateInquiryRetention(
+  inquiries: InquiryItem[],
+  nowMs: number = Date.now(),
+): {
+  needsWarning: InquiryRetentionCandidate[];
+  readyToDelete: InquiryRetentionCandidate[];
+  awaitingDeletion: InquiryRetentionCandidate[];
+} {
+  const needsWarning: InquiryRetentionCandidate[] = [];
+  const readyToDelete: InquiryRetentionCandidate[] = [];
+  const awaitingDeletion: InquiryRetentionCandidate[] = [];
+
+  const warnLeadMs = (INQUIRY_RETENTION_DAYS - INQUIRY_WARNING_LEAD_DAYS) * DAY_IN_MS;
+
+  for (const inquiry of inquiries) {
+    if (inquiry.status !== 'resolved') continue;
+    const resolvedAtMs = getInquiryResolvedTimestamp(inquiry);
+    if (resolvedAtMs <= 0) continue;
+
+    const sixMonthDeleteMs = resolvedAtMs + INQUIRY_RETENTION_DAYS * DAY_IN_MS;
+    const warningSentAtMs = timestampToMillis(inquiry.retentionWarningSentAt);
+
+    if (warningSentAtMs <= 0) {
+      if (nowMs >= resolvedAtMs + warnLeadMs) {
+        needsWarning.push({
+          inquiry,
+          resolvedAtMs,
+          warningSentAtMs: 0,
+          scheduledDeleteAtMs: Math.max(
+            sixMonthDeleteMs,
+            nowMs + INQUIRY_POST_WARNING_GRACE_DAYS * DAY_IN_MS,
+          ),
+        });
+      }
+    } else {
+      const scheduledDeleteAtMs = Math.max(
+        sixMonthDeleteMs,
+        warningSentAtMs + INQUIRY_POST_WARNING_GRACE_DAYS * DAY_IN_MS,
+      );
+      const candidate: InquiryRetentionCandidate = {
+        inquiry,
+        resolvedAtMs,
+        warningSentAtMs,
+        scheduledDeleteAtMs,
+      };
+      if (nowMs >= scheduledDeleteAtMs) {
+        readyToDelete.push(candidate);
+      } else {
+        awaitingDeletion.push(candidate);
+      }
+    }
+  }
+
+  return { needsWarning, readyToDelete, awaitingDeletion };
+}
+
+export function isValidNotificationEmail(rawEmail: string): boolean {
+  const clean = rawEmail.trim().toLowerCase();
+  if (!EMAIL_REGEX.test(clean)) return false;
+  if (clean.endsWith('.local')) return false;
+  return true;
+}
+
+export function buildGroupRecipientDirectory(input: {
+  boardInvites: BoardInvite[];
+  adminMembers: AdminMember[];
+}): {
+  recipientsByGroup: Record<InquiryGroup, string[]>;
+  accessManagerEmails: string[];
+} {
+  const groupSets: Record<InquiryGroup, Set<string>> = {
+    children: new Set<string>([SUPER_ADMIN_EMAIL]),
+    youth: new Set<string>([SUPER_ADMIN_EMAIL]),
+    adults: new Set<string>([SUPER_ADMIN_EMAIL]),
+    tambura: new Set<string>([SUPER_ADMIN_EMAIL]),
+    general: new Set<string>([SUPER_ADMIN_EMAIL]),
+  };
+  const accessManagers = new Set<string>([SUPER_ADMIN_EMAIL]);
+
+  const registerAccount = (
+    rawEmail: string | undefined,
+    rawPerms: unknown,
+    rawGroups: unknown,
+  ) => {
+    const cleanEmail = (rawEmail ?? '').trim().toLowerCase();
+    if (!isValidNotificationEmail(cleanEmail)) return;
+    const perms = normalizeBoardPermissions(rawPerms, LEGACY_BOARD_PERMISSIONS);
+    if (perms.manageAccess) {
+      accessManagers.add(cleanEmail);
+    }
+    if (!perms.manageInquiries) return;
+    for (const g of normalizeMemberGroups(rawGroups)) {
+      groupSets[g].add(cleanEmail);
+    }
+  };
+
+  for (const inv of input.boardInvites) {
+    registerAccount(inv.email, inv.permissions, inv.memberGroups);
+  }
+  for (const member of input.adminMembers) {
+    registerAccount(member.email, member.permissions, member.memberGroups);
+  }
+
+  return {
+    recipientsByGroup: {
+      children: Array.from(groupSets.children),
+      youth: Array.from(groupSets.youth),
+      adults: Array.from(groupSets.adults),
+      tambura: Array.from(groupSets.tambura),
+      general: Array.from(groupSets.general),
+    },
+    accessManagerEmails: Array.from(accessManagers),
+  };
+}
+
 export function computeBoardStatistics(input: {
   clubMembers: ClubMember[];
   boardInvites: BoardInvite[];
@@ -673,7 +1006,21 @@ export function computeBoardStatistics(input: {
   events: EventItem[];
   news: NewsItem[];
   gallery: GalleryItem[];
+  authScope?: {
+    isSuperAdmin: boolean;
+    permissions: BoardPermissions;
+    memberGroups: ClubMemberGroup[];
+  };
 }): BoardStatistics {
+  const scopedMembers = input.authScope
+    ? filterClubMembersByManageableGroups(input.clubMembers, input.authScope)
+    : input.clubMembers;
+  const scopedInquiries = (
+    input.authScope
+      ? filterInquiriesByAuth(input.inquiries, input.authScope)
+      : input.inquiries
+  ).filter((inq) => inq.status !== 'resolved');
+
   const membersByGroup: Record<ClubMemberGroup, number> = {
     children: 0,
     youth: 0,
@@ -683,7 +1030,7 @@ export function computeBoardStatistics(input: {
   let activeMembers = 0;
   let passiveMembers = 0;
 
-  for (const m of input.clubMembers) {
+  for (const m of scopedMembers) {
     if (m.status === 'active') activeMembers += 1;
     else passiveMembers += 1;
     if (m.group in membersByGroup) {
@@ -720,7 +1067,7 @@ export function computeBoardStatistics(input: {
   let contactInquiries = 0;
   let repliedInquiries = 0;
 
-  for (const inq of input.inquiries) {
+  for (const inq of scopedInquiries) {
     if (inq.type === 'trial') trialInquiries += 1;
     else contactInquiries += 1;
 
@@ -732,13 +1079,13 @@ export function computeBoardStatistics(input: {
     }
   }
 
-  const totalInquiries = input.inquiries.length;
+  const totalInquiries = scopedInquiries.length;
   const openInquiries = inquiriesByStatus.new + inquiriesByStatus.contacted;
   const resolutionRatePct =
     totalInquiries > 0 ? Math.round((inquiriesByStatus.resolved / totalInquiries) * 100) : 0;
 
   return {
-    totalMembers: input.clubMembers.length,
+    totalMembers: scopedMembers.length,
     activeMembers,
     passiveMembers,
     membersByGroup,
@@ -903,6 +1250,7 @@ export function buildMembersExportFilename(
 export function buildMembersCsvExport(input: {
   members: ClubMember[];
   group: ClubMemberGroup | 'all';
+  allowedGroups?: ClubMemberGroup[];
   groupLabels: Record<ClubMemberGroup, string>;
   statusLabels: Record<'active' | 'passive', string>;
   headers: {
@@ -916,7 +1264,16 @@ export function buildMembersCsvExport(input: {
     note: string;
   };
 }): { csvContent: string; rowCount: number } {
+  const allowedSet = input.allowedGroups ? new Set<ClubMemberGroup>(input.allowedGroups) : null;
+  if (allowedSet && input.group !== 'all' && !allowedSet.has(input.group)) {
+    return {
+      csvContent: '',
+      rowCount: 0,
+    };
+  }
+
   const filtered = input.members
+    .filter((m) => (allowedSet ? allowedSet.has(m.group) : true))
     .filter((m) => (input.group === 'all' ? true : m.group === input.group))
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));

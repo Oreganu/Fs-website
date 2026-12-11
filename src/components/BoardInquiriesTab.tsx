@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
@@ -6,6 +6,7 @@ import {
   Reply,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -21,11 +22,14 @@ import type {
   Language,
   SiteSettings,
 } from '../types/club';
+import type { MailServiceStatus } from '../services/mailService';
 import {
   buildDefaultReplyTemplate,
   buildInquiryReplyMailto,
+  countInquiriesByOpenStatus,
   filterAndSortInquiries,
   formatDateForLanguage,
+  getInquiryDeletionTimestamp,
   timestampToMillis,
 } from '../utils/clubLogic';
 
@@ -35,7 +39,10 @@ interface BoardInquiriesTabProps {
   language: Language;
   settings: SiteSettings;
   inquiries: InquiryItem[];
+  isSuperAdmin: boolean;
+  allowedInquiryGroups: InquiryGroup[];
   manageableMemberGroups: ClubMemberGroup[];
+  mailStatus: MailServiceStatus | null;
   onStatusChange: (id: string, status: InquiryStatus) => Promise<void>;
   onDeleteInquiry: (id: string) => Promise<void>;
   onSaveReply: (
@@ -59,7 +66,10 @@ export function BoardInquiriesTab({
   language,
   settings,
   inquiries,
+  isSuperAdmin,
+  allowedInquiryGroups,
   manageableMemberGroups,
+  mailStatus,
   onStatusChange,
   onDeleteInquiry,
   onSaveReply,
@@ -73,7 +83,14 @@ export function BoardInquiriesTab({
   const [replyBusy, setReplyBusy] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (filters.group !== 'all' && !allowedInquiryGroups.includes(filters.group)) {
+      setFilters((prev) => ({ ...prev, group: 'all' }));
+    }
+  }, [allowedInquiryGroups, filters.group]);
+
   const filteredInquiries = filterAndSortInquiries(inquiries, filters);
+  const { newCount, contactedCount } = countInquiriesByOpenStatus(inquiries);
 
   const hasActiveFilter =
     filters.search.trim().length > 0 ||
@@ -123,6 +140,64 @@ export function BoardInquiriesTab({
 
   return (
     <div className="space-y-4">
+      {/* Scope & Email Notification Status Banners */}
+      <div className="px-4 py-3 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#5C554E] dark:text-[#B5ACA3]">
+              <ShieldCheck
+                className="w-3.5 h-3.5 text-[#9E1B24] dark:text-[#E0525C]"
+                aria-hidden="true"
+              />
+              <span>{t.overview.allowedGroupsLabel}:</span>
+            </span>
+            {isSuperAdmin ? (
+              <span className="px-2 py-0.5 font-semibold rounded border bg-[#14532D]/10 dark:bg-[#14532D]/30 text-[#14532D] dark:text-[#6EE7B7] border-[#14532D]/25 dark:border-[#6EE7B7]/30">
+                {t.overview.allGroupsLabel}
+              </span>
+            ) : allowedInquiryGroups.length > 0 ? (
+              allowedInquiryGroups.map((g) => (
+                <span
+                  key={g}
+                  className="px-2 py-0.5 font-semibold rounded border bg-[#FAF8F5] dark:bg-[#25211D] text-[#1A1816] dark:text-[#F5F1EB] border-[#E4DDD3] dark:border-[#332D27]"
+                >
+                  {g === 'tambura' ? t.overview.groupTambura : joinGroups[g]}
+                </span>
+              ))
+            ) : (
+              <span className="text-[#B45309] dark:text-[#FBBF24]">
+                {t.inquiryTools.noAssignedGroupsHint}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 tabular-nums">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 font-semibold rounded border bg-[#9E1B24]/10 dark:bg-[#9E1B24]/25 text-[#9E1B24] dark:text-[#FCA5A5] border-[#9E1B24]/30 dark:border-[#E0525C]/40">
+              <span>{t.inquiryTools.newCountLabel}:</span>
+              <span>{newCount}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 font-semibold rounded border bg-[#B45309]/10 dark:bg-[#B45309]/25 text-[#B45309] dark:text-[#FBBF24] border-[#B45309]/30 dark:border-[#FBBF24]/35">
+              <span>{t.inquiryTools.contactedCountLabel}:</span>
+              <span>{contactedCount}</span>
+            </span>
+          </div>
+        </div>
+
+        {mailStatus !== null && (
+          <p
+            className={`pt-2 border-t border-[#E4DDD3] dark:border-[#332D27] leading-relaxed ${
+              mailStatus.configured
+                ? 'text-[#14532D] dark:text-[#6EE7B7]'
+                : 'text-[#B45309] dark:text-[#FBBF24]'
+            }`}
+          >
+            {mailStatus.configured
+              ? t.inquiryTools.smtpActiveNotice
+              : t.inquiryTools.smtpInactiveNotice}
+          </p>
+        )}
+      </div>
+
       {/* Filter & Sort Toolbar */}
       <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl space-y-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -205,9 +280,9 @@ export function BoardInquiriesTab({
               className="px-2.5 py-1.5 text-xs font-semibold bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg"
             >
               <option value="all">{t.inquiryTools.allGroups}</option>
-              {(Object.keys(joinGroups) as InquiryGroup[]).map((g) => (
+              {allowedInquiryGroups.map((g) => (
                 <option key={g} value={g}>
-                  {joinGroups[g]}
+                  {g === 'tambura' ? t.overview.groupTambura : joinGroups[g]}
                 </option>
               ))}
             </select>
@@ -222,7 +297,9 @@ export function BoardInquiriesTab({
       {/* Empty States or List */}
       {inquiries.length === 0 ? (
         <div className="p-6 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl text-sm text-[#5C554E] dark:text-[#B5ACA3]">
-          {t.emptyInquiries}
+          {!isSuperAdmin && allowedInquiryGroups.length === 0
+            ? t.inquiryTools.noAssignedGroupsHint
+            : t.emptyInquiries}
         </div>
       ) : filteredInquiries.length === 0 ? (
         <div className="p-6 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex flex-wrap items-center justify-between gap-3">
@@ -243,6 +320,11 @@ export function BoardInquiriesTab({
           const createdStr =
             createdMs > 0
               ? formatDateForLanguage(new Date(createdMs).toISOString().slice(0, 10), language)
+              : '';
+          const deleteMs = inq.status === 'resolved' ? getInquiryDeletionTimestamp(inq) : 0;
+          const deleteDateStr =
+            deleteMs > 0
+              ? formatDateForLanguage(new Date(deleteMs).toISOString().slice(0, 10), language)
               : '';
           const mailtoHref = isReplying
             ? buildInquiryReplyMailto({
@@ -286,6 +368,22 @@ export function BoardInquiriesTab({
                         <span>·</span>
                         <span className="font-semibold text-[#14532D] dark:text-[#6EE7B7]">
                           {t.inquiryTools.repliedBadge}
+                        </span>
+                      </>
+                    )}
+                    {inq.status === 'resolved' && deleteDateStr && (
+                      <>
+                        <span>·</span>
+                        <span className="text-[#5C554E] dark:text-[#B5ACA3] tabular-nums">
+                          {t.inquiryTools.retentionScheduledPrefix} {deleteDateStr}
+                        </span>
+                      </>
+                    )}
+                    {inq.status === 'resolved' && Boolean(inq.retentionWarningSentAt) && (
+                      <>
+                        <span>·</span>
+                        <span className="font-semibold text-[#B45309] dark:text-[#FBBF24]">
+                          {t.inquiryTools.retentionWarningSentBadge}
                         </span>
                       </>
                     )}

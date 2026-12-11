@@ -1,24 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALL_INQUIRY_GROUPS,
   ALL_MEMBER_GROUPS,
   buildDefaultReplyTemplate,
+  buildGroupRecipientDirectory,
   buildInquiryReplyMailto,
   buildMembersCsvExport,
   buildMembersExportFilename,
   canDeleteAdminMember,
   canDeleteBoardInvite,
   canManageMemberGroup,
+  canViewInquiryGroup,
   computeBoardStatistics,
+  countInquiriesByOpenStatus,
+  countOpenInquiries,
+  DAY_IN_MS,
   DEFAULT_INVITE_PERMISSIONS,
   EMPTY_PERMISSIONS,
+  evaluateInquiryRetention,
   filterAndSortEvents,
   filterAndSortInquiries,
   filterAndSortNews,
+  filterClubMembersByManageableGroups,
   filterGalleryItems,
+  filterInquiriesByAuth,
   formatDateForLanguage,
+  getAllowedInquiryGroups,
   getLocalizedField,
   getManageableMemberGroups,
+  getNextSortOrder,
+  getVisibleStatisticGroups,
+  INQUIRY_RETENTION_DAYS,
   isAllowedGalleryImageUrl,
   isBoardPortalRoute,
   isSuperAdminUser,
@@ -28,6 +41,7 @@ import {
   normalizeBoardPermissions,
   normalizeInstagramLink,
   normalizeMemberGroups,
+  reorderItemsByDirection,
   resolveInitialTheme,
   sanitizeClubMemberPayload,
   sanitizeEventPayload,
@@ -36,6 +50,7 @@ import {
   sanitizeNewsPayload,
   sanitizePermissionsForActor,
   sanitizeSiteSettingsPayload,
+  sanitizeSortOrder,
   SUPER_ADMIN_EMAIL,
   SUPER_ADMIN_PERMISSIONS,
   validateEmailAuthInput,
@@ -602,13 +617,17 @@ test('computeBoardStatistics summarizes members, inquiries, content, and board t
   assert.equal(stats.passiveMembers, 1);
   assert.equal(stats.membersByGroup.tambura, 1);
   assert.equal(stats.boardTeamCount, 3); // Super Admin deduplicated + vorstand@ + uid_1
-  assert.equal(stats.totalInquiries, 2);
+  // Resolved inquiry ('i2') is excluded from statistics
+  assert.equal(countOpenInquiries(inquiries), 1);
+  assert.equal(stats.totalInquiries, 1);
   assert.equal(stats.trialInquiries, 1);
-  assert.equal(stats.contactInquiries, 1);
+  assert.equal(stats.contactInquiries, 0);
   assert.equal(stats.openInquiries, 1);
-  assert.equal(stats.repliedInquiries, 1);
-  assert.equal(stats.resolutionRatePct, 50);
-  assert.equal(stats.inquiriesByLanguage.hr, 1);
+  assert.equal(stats.repliedInquiries, 0);
+  assert.equal(stats.inquiriesByStatus.resolved, 0);
+  assert.equal(stats.inquiriesByGroup.general, 0);
+  assert.equal(stats.inquiriesByLanguage.hr, 0);
+  assert.equal(stats.inquiriesByLanguage.de, 1);
 });
 
 test('reply template, mailto builder, and clubMember sanitizer enforce constraints', () => {
@@ -761,6 +780,27 @@ test('buildMembersCsvExport filters by group, formats BOM/CSV safely, and builds
   assert.ok(lines[1].startsWith('101;Ana Kovačević;Jugendgruppe;Passiv;2020;'));
   assert.ok(lines[2].includes('"Probe ""Freitag""; Vertretung"'));
 
+  // Disallowed group or scoped 'all' export enforces allowedGroups
+  const deniedTamburaExport = buildMembersCsvExport({
+    members: sampleMembers,
+    group: 'tambura',
+    allowedGroups: ['youth'],
+    groupLabels,
+    statusLabels,
+    headers,
+  });
+  assert.equal(deniedTamburaExport.rowCount, 0);
+
+  const scopedAllExport = buildMembersCsvExport({
+    members: sampleMembers,
+    group: 'all',
+    allowedGroups: ['youth'],
+    groupLabels,
+    statusLabels,
+    headers,
+  });
+  assert.equal(scopedAllExport.rowCount, 2);
+
   const allExport = buildMembersCsvExport({
     members: sampleMembers,
     group: 'all',
@@ -774,4 +814,478 @@ test('buildMembersCsvExport filters by group, formats BOM/CSV safely, and builds
   assert.equal(buildMembersExportFilename('tambura', '2026-12-10'), 'mitglieder-tambura-2026-12-10.csv');
   assert.equal(buildMembersExportFilename('all', '2026-12-10'), 'mitglieder-alle-gruppen-2026-12-10.csv');
 });
+
+test('news and gallery sortOrder sorting, sanitization, and directional reordering work accurately', () => {
+  const customNews: NewsItem[] = [
+    {
+      id: 'n-older-pinned',
+      titleDe: 'Angepinnte ältere Nachricht',
+      titleHr: 'Prikvačena vijest',
+      titleEn: 'Pinned older news',
+      summaryDe: '',
+      summaryHr: '',
+      summaryEn: '',
+      date: '2026-01-10',
+      category: 'heritage',
+      published: true,
+      sortOrder: 1,
+    },
+    {
+      id: 'n-newer-second',
+      titleDe: 'Neuere Nachricht',
+      titleHr: 'Novija vijest',
+      titleEn: 'Newer news',
+      summaryDe: '',
+      summaryHr: '',
+      summaryEn: '',
+      date: '2026-11-30',
+      category: 'announcement',
+      published: true,
+      sortOrder: 2,
+    },
+    {
+      id: 'n-legacy-no-order',
+      titleDe: 'Ohne Sortierung',
+      titleHr: 'Bez poretka',
+      titleEn: 'No sort order',
+      summaryDe: '',
+      summaryHr: '',
+      summaryEn: '',
+      date: '2026-12-05',
+      category: 'report',
+      published: true,
+    },
+  ];
+
+  assert.deepEqual(
+    filterAndSortNews(customNews).map((n) => n.id),
+    ['n-older-pinned', 'n-newer-second', 'n-legacy-no-order'],
+  );
+
+  const customGallery: GalleryItem[] = [
+    {
+      id: 'g3',
+      titleDe: 'Drei',
+      titleHr: 'Tri',
+      titleEn: 'Three',
+      captionDe: '',
+      captionHr: '',
+      captionEn: '',
+      category: 'stage',
+      region: 'Slavonija',
+      imageUrl: '/3.jpg',
+      year: '2024',
+      published: true,
+      sortOrder: 3,
+    },
+    {
+      id: 'g1',
+      titleDe: 'Eins',
+      titleHr: 'Jedan',
+      titleEn: 'One',
+      captionDe: '',
+      captionHr: '',
+      captionEn: '',
+      category: 'costumes',
+      region: 'Posavina',
+      imageUrl: '/1.jpg',
+      year: '2025',
+      published: true,
+      sortOrder: 1,
+    },
+    {
+      id: 'g2',
+      titleDe: 'Zwei',
+      titleHr: 'Dva',
+      titleEn: 'Two',
+      captionDe: '',
+      captionHr: '',
+      captionEn: '',
+      category: 'stage',
+      region: 'Dalmacija',
+      imageUrl: '/2.jpg',
+      year: '2026',
+      published: true,
+      sortOrder: 2,
+    },
+  ];
+
+  assert.deepEqual(
+    filterGalleryItems(customGallery, 'all').map((g) => g.id),
+    ['g1', 'g2', 'g3'],
+  );
+  assert.deepEqual(
+    filterGalleryItems(customGallery, 'stage').map((g) => g.id),
+    ['g2', 'g3'],
+  );
+
+  // Move g3 up once -> swaps with g2
+  const sortedGal = filterGalleryItems(customGallery, 'all');
+  const moveUpRes = reorderItemsByDirection(sortedGal, 'g3', 'up');
+  assert.deepEqual(
+    moveUpRes.reordered.map((g) => `${g.id}:${g.sortOrder}`),
+    ['g1:1', 'g3:2', 'g2:3'],
+  );
+  assert.deepEqual(moveUpRes.updates, [
+    { id: 'g3', sortOrder: 2 },
+    { id: 'g2', sortOrder: 3 },
+  ]);
+
+  // Boundary check: moving first item up returns empty updates
+  assert.deepEqual(reorderItemsByDirection(moveUpRes.reordered, 'g1', 'up').updates, []);
+  // Legacy items without sortOrder get sequential 1..N values on reorder
+  const legacyRes = reorderItemsByDirection(
+    [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+    'c',
+    'up',
+  );
+  assert.deepEqual(legacyRes.updates, [
+    { id: 'a', sortOrder: 1 },
+    { id: 'c', sortOrder: 2 },
+    { id: 'b', sortOrder: 3 },
+  ]);
+
+  assert.equal(getNextSortOrder([]), 1);
+  assert.equal(getNextSortOrder(customGallery), 4);
+  assert.equal(sanitizeSortOrder(-5, 1), 0);
+  assert.equal(sanitizeSortOrder(2.9, 1), 2);
+  assert.equal(sanitizeSortOrder(999999, 1), 100000);
+  assert.equal(sanitizeSortOrder(Number.NaN, 4), 4);
+});
+
+test('group-scoped inquiry visibility and statistics enforce assigned groups', () => {
+  const superAuth = {
+    isSuperAdmin: true,
+    permissions: SUPER_ADMIN_PERMISSIONS,
+    memberGroups: [],
+  };
+  const youthTrainerAuth = {
+    isSuperAdmin: false,
+    permissions: {
+      ...EMPTY_PERMISSIONS,
+      manageMembers: true,
+      manageInquiries: true,
+    },
+    memberGroups: ['youth'] as ('children' | 'youth' | 'adults' | 'tambura')[],
+  };
+  const inquiryOnlyChildrenAuth = {
+    isSuperAdmin: false,
+    permissions: {
+      ...EMPTY_PERMISSIONS,
+      manageInquiries: true,
+    },
+    memberGroups: ['children'] as ('children' | 'youth' | 'adults' | 'tambura')[],
+  };
+  const noGroupAuth = {
+    isSuperAdmin: false,
+    permissions: {
+      ...EMPTY_PERMISSIONS,
+      manageMembers: true,
+      manageInquiries: true,
+    },
+    memberGroups: [],
+  };
+
+  assert.deepEqual(getAllowedInquiryGroups(superAuth), ALL_INQUIRY_GROUPS);
+  assert.deepEqual(getAllowedInquiryGroups(youthTrainerAuth), ['youth']);
+  assert.deepEqual(getAllowedInquiryGroups(inquiryOnlyChildrenAuth), ['children']);
+  assert.deepEqual(getAllowedInquiryGroups(noGroupAuth), []);
+
+  assert.equal(canViewInquiryGroup(superAuth, 'general'), true);
+  assert.equal(canViewInquiryGroup(youthTrainerAuth, 'youth'), true);
+  assert.equal(canViewInquiryGroup(youthTrainerAuth, 'adults'), false);
+  assert.equal(canViewInquiryGroup(youthTrainerAuth, 'general'), false);
+
+  assert.deepEqual(getVisibleStatisticGroups(superAuth), ALL_INQUIRY_GROUPS);
+  assert.deepEqual(getVisibleStatisticGroups(youthTrainerAuth), ['youth']);
+  assert.deepEqual(getVisibleStatisticGroups(inquiryOnlyChildrenAuth), ['children']);
+  assert.deepEqual(getVisibleStatisticGroups(noGroupAuth), []);
+
+  const allMembers: ClubMember[] = [
+    { id: 'm1', name: 'Kid 1', group: 'children', status: 'active', joinedYear: '2025', email: '', note: '' },
+    { id: 'm2', name: 'Youth 1', group: 'youth', status: 'active', joinedYear: '2024', email: '', note: '' },
+    { id: 'm3', name: 'Youth 2', group: 'youth', status: 'passive', joinedYear: '2022', email: '', note: '' },
+    { id: 'm4', name: 'Adult 1', group: 'adults', status: 'active', joinedYear: '2018', email: '', note: '' },
+  ];
+
+  const allInquiries: InquiryItem[] = [
+    {
+      id: 'i-child',
+      type: 'trial',
+      name: 'Child Req',
+      email: 'c@example.com',
+      phone: '',
+      group: 'children',
+      preferredDate: '',
+      message: 'Kindergruppe',
+      language: 'de',
+      status: 'new',
+    },
+    {
+      id: 'i-youth-1',
+      type: 'trial',
+      name: 'Youth Req 1',
+      email: 'y1@example.com',
+      phone: '',
+      group: 'youth',
+      preferredDate: '',
+      message: 'Jugendgruppe',
+      language: 'hr',
+      status: 'new',
+    },
+    {
+      id: 'i-youth-2',
+      type: 'contact',
+      name: 'Youth Req 2',
+      email: 'y2@example.com',
+      phone: '',
+      group: 'youth',
+      preferredDate: '',
+      message: 'Frage',
+      language: 'de',
+      status: 'resolved',
+      replyMessage: 'Beantwortet',
+    },
+    {
+      id: 'i-general',
+      type: 'contact',
+      name: 'General Req',
+      email: 'g@example.com',
+      phone: '',
+      group: 'general',
+      preferredDate: '',
+      message: 'Auftritt',
+      language: 'en',
+      status: 'new',
+    },
+  ];
+
+  assert.deepEqual(
+    filterInquiriesByAuth(allInquiries, youthTrainerAuth).map((i) => i.id),
+    ['i-youth-1', 'i-youth-2'],
+  );
+  assert.deepEqual(
+    filterClubMembersByManageableGroups(allMembers, youthTrainerAuth).map((m) => m.id),
+    ['m2', 'm3'],
+  );
+  assert.equal(filterClubMembersByManageableGroups(allMembers, inquiryOnlyChildrenAuth).length, 0);
+
+  const youthStats = computeBoardStatistics({
+    clubMembers: allMembers,
+    boardInvites: [],
+    adminMembers: [],
+    inquiries: allInquiries,
+    events: DEFAULT_EVENTS,
+    news: DEFAULT_NEWS,
+    gallery: DEFAULT_GALLERY,
+    authScope: youthTrainerAuth,
+  });
+
+  assert.equal(youthStats.totalMembers, 2);
+  assert.equal(youthStats.activeMembers, 1);
+  assert.equal(youthStats.passiveMembers, 1);
+  assert.equal(youthStats.membersByGroup.youth, 2);
+  assert.equal(youthStats.membersByGroup.children, 0);
+  assert.equal(youthStats.membersByGroup.adults, 0);
+  // Only unresolved youth inquiry ('i-youth-1') counts in statistics and badge count
+  assert.equal(countOpenInquiries(filterInquiriesByAuth(allInquiries, youthTrainerAuth)), 1);
+  assert.equal(youthStats.totalInquiries, 1);
+  assert.equal(youthStats.trialInquiries, 1);
+  assert.equal(youthStats.contactInquiries, 0);
+  assert.equal(youthStats.openInquiries, 1);
+  assert.equal(youthStats.repliedInquiries, 0);
+  assert.equal(youthStats.inquiriesByStatus.resolved, 0);
+  assert.equal(youthStats.inquiriesByGroup.youth, 1);
+  assert.equal(youthStats.inquiriesByGroup.children, 0);
+  assert.equal(youthStats.inquiriesByGroup.general, 0);
+  assert.equal(youthStats.inquiriesByLanguage.hr, 1);
+  assert.equal(youthStats.inquiriesByLanguage.de, 0);
+  assert.equal(youthStats.inquiriesByLanguage.en, 0);
+
+  const noGroupStats = computeBoardStatistics({
+    clubMembers: allMembers,
+    boardInvites: [],
+    adminMembers: [],
+    inquiries: allInquiries,
+    events: DEFAULT_EVENTS,
+    news: DEFAULT_NEWS,
+    gallery: DEFAULT_GALLERY,
+    authScope: noGroupAuth,
+  });
+  assert.equal(noGroupStats.totalMembers, 0);
+  assert.equal(noGroupStats.totalInquiries, 0);
+});
+
+test('countInquiriesByOpenStatus counts new and contacted inquiries separately', () => {
+  const sample: InquiryItem[] = [
+    { id: '1', type: 'trial', name: 'A', email: 'a@example.com', phone: '', group: 'youth', preferredDate: '', message: 'Hi', language: 'de', status: 'new' },
+    { id: '2', type: 'trial', name: 'B', email: 'b@example.com', phone: '', group: 'youth', preferredDate: '', message: 'Hi', language: 'de', status: 'new' },
+    { id: '3', type: 'contact', name: 'C', email: 'c@example.com', phone: '', group: 'adults', preferredDate: '', message: 'Hi', language: 'de', status: 'contacted' },
+    { id: '4', type: 'contact', name: 'D', email: 'd@example.com', phone: '', group: 'adults', preferredDate: '', message: 'Hi', language: 'de', status: 'resolved' },
+  ];
+  assert.deepEqual(countInquiriesByOpenStatus(sample), { newCount: 2, contactedCount: 1 });
+  assert.deepEqual(countInquiriesByOpenStatus([sample[3]]), { newCount: 0, contactedCount: 0 });
+});
+
+test('evaluateInquiryRetention requires warning mail before 6-month deletion', () => {
+  const now = Date.UTC(2026, 11, 11);
+  const resolved170DaysAgo = now - 170 * DAY_IN_MS;
+  const resolved200DaysAgo = now - 200 * DAY_IN_MS;
+  const resolved100DaysAgo = now - 100 * DAY_IN_MS;
+  const warned2DaysAgo = now - 2 * DAY_IN_MS;
+  const warned10DaysAgo = now - 10 * DAY_IN_MS;
+
+  const inquiries: InquiryItem[] = [
+    // Recent resolved (< 166 days): untouched
+    {
+      id: 'recent-resolved',
+      type: 'trial',
+      name: 'Recent',
+      email: 'r@example.com',
+      phone: '',
+      group: 'children',
+      preferredDate: '',
+      message: 'Msg',
+      language: 'de',
+      status: 'resolved',
+      resolvedAt: resolved100DaysAgo,
+    },
+    // 170 days resolved, never warned -> needs warning mail first
+    {
+      id: 'needs-warn-170',
+      type: 'trial',
+      name: 'Warn170',
+      email: 'w1@example.com',
+      phone: '',
+      group: 'youth',
+      preferredDate: '',
+      message: 'Msg',
+      language: 'de',
+      status: 'resolved',
+      resolvedAt: resolved170DaysAgo,
+    },
+    // 200 days resolved, NEVER warned -> MUST NOT delete before warning email is sent!
+    {
+      id: 'overdue-unwarned',
+      type: 'trial',
+      name: 'OverdueUnwarned',
+      email: 'w2@example.com',
+      phone: '',
+      group: 'adults',
+      preferredDate: '',
+      message: 'Msg',
+      language: 'de',
+      status: 'resolved',
+      resolvedAt: resolved200DaysAgo,
+    },
+    // 200 days resolved, warned 2 days ago -> grace period active, do not delete yet
+    {
+      id: 'warned-in-grace',
+      type: 'trial',
+      name: 'InGrace',
+      email: 'g@example.com',
+      phone: '',
+      group: 'tambura',
+      preferredDate: '',
+      message: 'Msg',
+      language: 'de',
+      status: 'resolved',
+      resolvedAt: resolved200DaysAgo,
+      retentionWarningSentAt: warned2DaysAgo,
+    },
+    // 200 days resolved (>= 180 days) AND warned 10 days ago (>= 7 days grace) -> ready to delete
+    {
+      id: 'ready-to-delete',
+      type: 'contact',
+      name: 'Expired',
+      email: 'e@example.com',
+      phone: '',
+      group: 'general',
+      preferredDate: '',
+      message: 'Msg',
+      language: 'de',
+      status: 'resolved',
+      resolvedAt: resolved200DaysAgo,
+      retentionWarningSentAt: warned10DaysAgo,
+    },
+    // Open inquiry -> ignored
+    {
+      id: 'open-old',
+      type: 'trial',
+      name: 'OpenOld',
+      email: 'o@example.com',
+      phone: '',
+      group: 'youth',
+      preferredDate: '',
+      message: 'Msg',
+      language: 'de',
+      status: 'new',
+      createdAt: resolved200DaysAgo,
+    },
+  ];
+
+  const result = evaluateInquiryRetention(inquiries, now);
+  assert.deepEqual(
+    result.needsWarning.map((c) => c.inquiry.id),
+    ['needs-warn-170', 'overdue-unwarned'],
+  );
+  assert.deepEqual(
+    result.awaitingDeletion.map((c) => c.inquiry.id),
+    ['warned-in-grace'],
+  );
+  assert.deepEqual(
+    result.readyToDelete.map((c) => c.inquiry.id),
+    ['ready-to-delete'],
+  );
+  assert.equal(INQUIRY_RETENTION_DAYS, 180);
+});
+
+test('buildGroupRecipientDirectory resolves recipients per group and excludes .local placeholders', () => {
+  const dir = buildGroupRecipientDirectory({
+    boardInvites: [
+      {
+        id: 'youth@example.com',
+        email: 'Youth@Example.com',
+        displayName: 'Youth Admin',
+        permissions: { ...EMPTY_PERMISSIONS, manageInquiries: true },
+        memberGroups: ['youth'],
+      },
+      {
+        id: 'events-only@example.com',
+        email: 'events-only@example.com',
+        displayName: 'Events Only',
+        permissions: { ...EMPTY_PERMISSIONS, manageEvents: true },
+        memberGroups: ['youth', 'adults'],
+      },
+      {
+        id: 'tambura@example.com',
+        email: 'tambura@example.com',
+        displayName: 'Tambura Lead',
+        permissions: { ...EMPTY_PERMISSIONS, manageInquiries: true, manageAccess: true },
+        memberGroups: ['tambura', 'adults'],
+      },
+    ],
+    adminMembers: [
+      {
+        id: 'uid_1',
+        uid: 'uid_1',
+        email: 'uid-member@fa-fra-filip-grabovac.local',
+        displayName: 'UID Placeholder',
+        role: 'admin',
+        permissions: { ...EMPTY_PERMISSIONS, manageInquiries: true },
+        memberGroups: ['children'],
+      },
+    ],
+  });
+
+  assert.deepEqual(dir.recipientsByGroup.youth, [SUPER_ADMIN_EMAIL, 'youth@example.com']);
+  assert.deepEqual(dir.recipientsByGroup.adults, [SUPER_ADMIN_EMAIL, 'tambura@example.com']);
+  assert.deepEqual(dir.recipientsByGroup.tambura, [SUPER_ADMIN_EMAIL, 'tambura@example.com']);
+  assert.deepEqual(dir.recipientsByGroup.children, [SUPER_ADMIN_EMAIL]);
+  assert.deepEqual(dir.recipientsByGroup.general, [SUPER_ADMIN_EMAIL]);
+  assert.deepEqual(dir.accessManagerEmails, [SUPER_ADMIN_EMAIL, 'tambura@example.com']);
+});
+
+
+
 

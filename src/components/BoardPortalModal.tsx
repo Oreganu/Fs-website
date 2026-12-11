@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -9,6 +9,8 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   Crown,
   Database,
@@ -51,6 +53,9 @@ import {
   fetchBoardInvites,
   fetchClubMembersAdmin,
   fetchInquiriesAdmin,
+  markInquiryRetentionWarningSent,
+  reorderGalleryAdmin,
+  reorderNewsAdmin,
   replyToInquiryAdmin,
   saveClubMemberAdmin,
   saveEventAdmin,
@@ -62,6 +67,12 @@ import {
   updateBoardInvitePermissions,
   updateInquiryStatus,
 } from '../services/firestoreService';
+import {
+  fetchMailServiceStatus,
+  type MailServiceStatus,
+  sendRetentionWarningEmail,
+  syncMailRecipientDirectory,
+} from '../services/mailService';
 import type {
   AdminMember,
   BoardInvite,
@@ -80,16 +91,28 @@ import type {
 } from '../types/club';
 import {
   ALL_MEMBER_GROUPS,
+  buildGroupRecipientDirectory,
   canDeleteAdminMember,
   canDeleteBoardInvite,
   canManageMemberGroup,
+  canViewInquiryGroup,
   computeBoardStatistics,
+  countInquiriesByOpenStatus,
   DEFAULT_INVITE_PERMISSIONS,
+  evaluateInquiryRetention,
+  filterAndSortNews,
+  filterClubMembersByManageableGroups,
+  filterGalleryItems,
+  filterInquiriesByAuth,
   formatDateForLanguage,
+  getAllowedInquiryGroups,
   getLocalizedField,
   getManageableMemberGroups,
+  getNextSortOrder,
+  getVisibleStatisticGroups,
   mapAuthErrorToMessage,
   normalizeMemberGroups,
+  reorderItemsByDirection,
   sanitizeMemberGroupsForActor,
   sanitizePermissionsForActor,
   SUPER_ADMIN_EMAIL,
@@ -161,6 +184,8 @@ export function BoardPortalModal({
   const [clubMembers, setClubMembers] = useState<ClubMember[]>([]);
   const [invites, setInvites] = useState<BoardInvite[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
+  const [mailStatus, setMailStatus] = useState<MailServiceStatus | null>(null);
+  const retentionRunningRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [actionError, setActionError] = useState('');
@@ -192,6 +217,7 @@ export function BoardPortalModal({
   // News editor state
   const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [showNewsForm, setShowNewsForm] = useState(false);
+  const [reorderingNews, setReorderingNews] = useState(false);
   const [newsForm, setNewsForm] = useState<Omit<NewsItem, 'id' | 'authorUid'>>({
     titleDe: '',
     titleHr: '',
@@ -202,11 +228,13 @@ export function BoardPortalModal({
     date: new Date().toISOString().slice(0, 10),
     category: 'announcement',
     published: true,
+    sortOrder: 1,
   });
 
   // Gallery editor state
   const [editingGalleryId, setEditingGalleryId] = useState<string | null>(null);
   const [showGalleryForm, setShowGalleryForm] = useState(false);
+  const [reorderingGallery, setReorderingGallery] = useState(false);
   const [galForm, setGalForm] = useState<Omit<GalleryItem, 'id' | 'authorUid'>>({
     titleDe: '',
     titleHr: '',
@@ -219,6 +247,7 @@ export function BoardPortalModal({
     imageUrl: HERO_IMAGE,
     year: '2026',
     published: true,
+    sortOrder: 1,
   });
 
   // Settings & invite state
@@ -237,12 +266,20 @@ export function BoardPortalModal({
   const [uidMemberGroups, setUidMemberGroups] = useState<ClubMemberGroup[]>([]);
   const [seeding, setSeeding] = useState(false);
 
+  const sortedNews = filterAndSortNews(news, true);
+  const sortedGallery = filterGalleryItems(gallery, 'all', true);
+
+  const authScope = { isSuperAdmin, permissions, memberGroups };
   const canViewMembers = isSuperAdmin || permissions.manageMembers;
-  const manageableGroups = getManageableMemberGroups({
-    isSuperAdmin,
-    permissions,
-    memberGroups,
-  });
+  const manageableGroups = getManageableMemberGroups(authScope);
+  const allowedInquiryGroups = getAllowedInquiryGroups(authScope);
+  const visibleStatGroups = getVisibleStatisticGroups(authScope);
+  const scopedInquiries = filterInquiriesByAuth(inquiries, authScope);
+  const {
+    newCount: newScopedInquiriesCount,
+    contactedCount: contactedScopedInquiriesCount,
+  } = countInquiriesByOpenStatus(scopedInquiries);
+  const scopedMembers = filterClubMembersByManageableGroups(clubMembers, authScope);
 
   const hasAnyPermission =
     permissions.manageEvents ||
@@ -263,13 +300,14 @@ export function BoardPortalModal({
   if (permissions.manageSettings || permissions.manageAccess) allowedTabs.push('settings');
 
   const boardStats = computeBoardStatistics({
-    clubMembers: canViewMembers ? clubMembers : [],
+    clubMembers: canViewMembers ? scopedMembers : [],
     boardInvites: invites,
     adminMembers,
-    inquiries,
+    inquiries: scopedInquiries,
     events,
     news,
     gallery,
+    authScope,
   });
 
   useEffect(() => {
@@ -282,19 +320,77 @@ export function BoardPortalModal({
     }
   }, [isAdmin, activeTab, allowedTabs]);
 
+  const runInquiryRetentionLifecycle = useCallback(
+    async (rawInquiries: InquiryItem[]) => {
+      if (retentionRunningRef.current || !permissions.manageInquiries) return;
+      const scoped = filterInquiriesByAuth(rawInquiries, {
+        isSuperAdmin,
+        permissions,
+        memberGroups,
+      });
+      const { needsWarning, readyToDelete } = evaluateInquiryRetention(scoped);
+      if (needsWarning.length === 0 && readyToDelete.length === 0) return;
+
+      retentionRunningRef.current = true;
+      let changed = false;
+      try {
+        for (const candidate of needsWarning) {
+          const mailRes = await sendRetentionWarningEmail({
+            inquiryId: candidate.inquiry.id,
+            group: candidate.inquiry.group,
+            name: candidate.inquiry.name,
+            email: candidate.inquiry.email,
+            resolvedDate: new Date(candidate.resolvedAtMs).toISOString().slice(0, 10),
+            scheduledDeleteDate: new Date(candidate.scheduledDeleteAtMs).toISOString().slice(0, 10),
+            clubName: settings.clubName || 'FA Fra Filip Grabovac',
+          });
+          if (mailRes?.sent) {
+            await markInquiryRetentionWarningSent(candidate.inquiry.id);
+            changed = true;
+          }
+        }
+
+        for (const candidate of readyToDelete) {
+          await deleteInquiryAdmin(candidate.inquiry.id);
+          changed = true;
+        }
+
+        if (changed) {
+          const refreshed = await fetchInquiriesAdmin({
+            isSuperAdmin,
+            allowedGroups: memberGroups,
+          });
+          setInquiries(refreshed);
+        }
+      } catch {
+        // non-fatal background retention pass
+      } finally {
+        retentionRunningRef.current = false;
+      }
+    },
+    [isSuperAdmin, permissions, memberGroups, settings.clubName],
+  );
+
   const loadAdminData = useCallback(async () => {
     if (!user || !isAdmin) return;
     setLoading(true);
     try {
-      const [evList, newsList, galList, inqList, invList, memberList, clubMemberList] =
+      const [evList, newsList, galList, inqList, invList, memberList, clubMemberList, statusRes] =
         await Promise.all([
           permissions.manageEvents ? fetchAllEventsAdmin() : Promise.resolve([]),
           permissions.manageNews ? fetchAllNewsAdmin() : Promise.resolve([]),
           permissions.manageGallery ? fetchAllGalleryAdmin() : Promise.resolve([]),
-          permissions.manageInquiries ? fetchInquiriesAdmin() : Promise.resolve([]),
+          permissions.manageInquiries
+            ? fetchInquiriesAdmin({ isSuperAdmin, allowedGroups: memberGroups })
+            : Promise.resolve([]),
           permissions.manageAccess ? fetchBoardInvites() : Promise.resolve([]),
           permissions.manageAccess ? fetchAdminMembers() : Promise.resolve([]),
-          canViewMembers ? fetchClubMembersAdmin() : Promise.resolve([]),
+          canViewMembers
+            ? fetchClubMembersAdmin({ isSuperAdmin, allowedGroups: memberGroups })
+            : Promise.resolve([]),
+          permissions.manageInquiries || permissions.manageAccess
+            ? fetchMailServiceStatus()
+            : Promise.resolve(null),
         ]);
       setEvents(evList);
       setNews(newsList);
@@ -303,10 +399,32 @@ export function BoardPortalModal({
       setInvites(invList);
       setAdminMembers(memberList);
       setClubMembers(clubMemberList);
+      setMailStatus(statusRes);
+
+      if (permissions.manageAccess) {
+        await syncMailRecipientDirectory(
+          buildGroupRecipientDirectory({
+            boardInvites: invList,
+            adminMembers: memberList,
+          }),
+        );
+      }
+
+      if (permissions.manageInquiries && inqList.length > 0) {
+        void runInquiryRetentionLifecycle(inqList);
+      }
     } finally {
       setLoading(false);
     }
-  }, [user, isAdmin, permissions, canViewMembers]);
+  }, [
+    user,
+    isAdmin,
+    isSuperAdmin,
+    permissions,
+    memberGroups,
+    canViewMembers,
+    runInquiryRetentionLifecycle,
+  ]);
 
   useEffect(() => {
     if (open && user && isAdmin) {
@@ -453,6 +571,26 @@ export function BoardPortalModal({
     }
   };
 
+  const handleMoveNews = async (newsId: string, direction: 'up' | 'down') => {
+    const { reordered, updates } = reorderItemsByDirection(sortedNews, newsId, direction);
+    if (updates.length === 0) return;
+    setActionError('');
+    setFeedback('');
+    setReorderingNews(true);
+    setNews(reordered);
+    try {
+      await reorderNewsAdmin(updates);
+      setFeedback(t.orderSaved);
+      await loadAdminData();
+      await onRefreshPublicData();
+    } catch {
+      setActionError(t.actionError);
+      await loadAdminData();
+    } finally {
+      setReorderingNews(false);
+    }
+  };
+
   const handleSaveGallery = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError('');
@@ -464,6 +602,26 @@ export function BoardPortalModal({
       await onRefreshPublicData();
     } catch {
       setActionError(t.actionError);
+    }
+  };
+
+  const handleMoveGallery = async (itemId: string, direction: 'up' | 'down') => {
+    const { reordered, updates } = reorderItemsByDirection(sortedGallery, itemId, direction);
+    if (updates.length === 0) return;
+    setActionError('');
+    setFeedback('');
+    setReorderingGallery(true);
+    setGallery(reordered);
+    try {
+      await reorderGalleryAdmin(updates);
+      setFeedback(t.orderSaved);
+      await loadAdminData();
+      await onRefreshPublicData();
+    } catch {
+      setActionError(t.actionError);
+      await loadAdminData();
+    } finally {
+      setReorderingGallery(false);
     }
   };
 
@@ -487,7 +645,7 @@ export function BoardPortalModal({
     const cleanPerms = sanitizePermissionsForActor(invitePerms, isSuperAdmin);
     const cleanGroups = sanitizeMemberGroupsForActor(
       inviteMemberGroups,
-      cleanPerms.manageMembers,
+      cleanPerms.manageMembers || cleanPerms.manageInquiries,
       isSuperAdmin,
     );
     try {
@@ -510,7 +668,7 @@ export function BoardPortalModal({
     const cleanPerms = sanitizePermissionsForActor(uidPerms, isSuperAdmin);
     const cleanGroups = sanitizeMemberGroupsForActor(
       uidMemberGroups,
-      cleanPerms.manageMembers,
+      cleanPerms.manageMembers || cleanPerms.manageInquiries,
       isSuperAdmin,
     );
     try {
@@ -537,7 +695,10 @@ export function BoardPortalModal({
       ...currentPerms,
       [key]: !currentPerms[key],
     };
-    const nextGroups = nextPerms.manageMembers ? normalizeMemberGroups(inv.memberGroups) : [];
+    const nextGroups =
+      nextPerms.manageMembers || nextPerms.manageInquiries
+        ? normalizeMemberGroups(inv.memberGroups)
+        : [];
     try {
       await updateBoardInvitePermissions(inv.id, nextPerms, nextGroups);
       setFeedback(t.permissionsUpdated);
@@ -580,7 +741,10 @@ export function BoardPortalModal({
       ...currentPerms,
       [key]: !currentPerms[key],
     };
-    const nextGroups = nextPerms.manageMembers ? normalizeMemberGroups(member.memberGroups) : [];
+    const nextGroups =
+      nextPerms.manageMembers || nextPerms.manageInquiries
+        ? normalizeMemberGroups(member.memberGroups)
+        : [];
     try {
       await updateAdminMemberPermissions(member.id, nextPerms, nextGroups);
       setFeedback(t.permissionsUpdated);
@@ -957,11 +1121,38 @@ export function BoardPortalModal({
                       }`}
                     >
                       {t.tabs[tab]}
-                      {tab === 'inquiries' && inquiries.length > 0
-                        ? ` (${inquiries.length})`
-                        : tab === 'members' && clubMembers.length > 0
-                          ? ` (${clubMembers.length})`
-                          : ''}
+                      {tab === 'inquiries' &&
+                      (newScopedInquiriesCount > 0 || contactedScopedInquiriesCount > 0) ? (
+                        <span
+                          className="ml-1.5 inline-flex items-center gap-1 tabular-nums"
+                          aria-label={`${t.inquiryTools.newCountLabel}: ${newScopedInquiriesCount}, ${t.inquiryTools.contactedCountLabel}: ${contactedScopedInquiriesCount}`}
+                        >
+                          <span
+                            title={t.statusLabels.new}
+                            className={`px-1.5 py-0.5 text-[11px] font-bold rounded ${
+                              activeTab === tab
+                                ? 'bg-white text-[#9E1B24]'
+                                : 'bg-[#9E1B24]/15 dark:bg-[#9E1B24]/30 text-[#9E1B24] dark:text-[#FCA5A5]'
+                            }`}
+                          >
+                            {newScopedInquiriesCount}
+                          </span>
+                          <span
+                            title={t.statusLabels.contacted}
+                            className={`px-1.5 py-0.5 text-[11px] font-bold rounded ${
+                              activeTab === tab
+                                ? 'bg-white/20 text-white'
+                                : 'bg-[#B45309]/15 dark:bg-[#B45309]/30 text-[#B45309] dark:text-[#FBBF24]'
+                            }`}
+                          >
+                            {contactedScopedInquiriesCount}
+                          </span>
+                        </span>
+                      ) : tab === 'members' && scopedMembers.length > 0 ? (
+                        ` (${scopedMembers.length})`
+                      ) : (
+                        ''
+                      )}
                     </button>
                   ))}
                 </div>
@@ -993,9 +1184,16 @@ export function BoardPortalModal({
                   t={t}
                   joinGroups={joinTranslations.groups}
                   stats={boardStats}
+                  isSuperAdmin={isSuperAdmin}
+                  visibleGroups={visibleStatGroups}
+                  manageableMemberGroups={manageableGroups}
+                  allowedInquiryGroups={allowedInquiryGroups}
                   canViewMembers={canViewMembers}
                   canViewInquiries={permissions.manageInquiries}
                   canManageAccess={permissions.manageAccess}
+                  canViewEvents={permissions.manageEvents}
+                  canViewNews={permissions.manageNews}
+                  canViewGallery={permissions.manageGallery}
                   onOpenMembersTab={canViewMembers ? () => setActiveTab('members') : undefined}
                 />
               )}
@@ -1005,7 +1203,7 @@ export function BoardPortalModal({
                 <BoardMembersTab
                   t={t}
                   joinGroups={joinTranslations.groups}
-                  clubMembers={clubMembers}
+                  clubMembers={scopedMembers}
                   isSuperAdmin={isSuperAdmin}
                   manageableGroups={manageableGroups}
                   onSaveMember={async (member, existingId) => {
@@ -1284,6 +1482,7 @@ export function BoardPortalModal({
                           date: new Date().toISOString().slice(0, 10),
                           category: 'announcement',
                           published: true,
+                          sortOrder: getNextSortOrder(sortedNews),
                         });
                         setShowNewsForm(true);
                       }}
@@ -1321,7 +1520,7 @@ export function BoardPortalModal({
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <input
                           type="date"
                           required
@@ -1340,6 +1539,27 @@ export function BoardPortalModal({
                           <option value="report">Rückblick / Izvještaj</option>
                           <option value="heritage">Kultur & Tracht / Baština</option>
                         </select>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100000}
+                          aria-label={t.orderLabel}
+                          placeholder={t.orderLabel}
+                          value={newsForm.sortOrder ?? ''}
+                          onChange={(e) =>
+                            setNewsForm({
+                              ...newsForm,
+                              sortOrder:
+                                e.target.value === ''
+                                  ? undefined
+                                  : Math.max(
+                                      1,
+                                      Math.min(100000, Math.trunc(Number(e.target.value) || 1)),
+                                    ),
+                            })
+                          }
+                          className="px-3 py-2 text-sm bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg tabular-nums"
+                        />
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1403,13 +1623,16 @@ export function BoardPortalModal({
                   )}
 
                   <div className="space-y-2.5">
-                    {news.map((item) => (
+                    {sortedNews.map((item, idx) => (
                       <div
                         key={item.id}
                         className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex items-center justify-between gap-4"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 text-xs text-[#5C554E] dark:text-[#B5ACA3] tabular-nums">
+                            <span className="px-1.5 py-0.5 text-[11px] font-semibold bg-[#FAF8F5] dark:bg-[#25211D] border border-[#E4DDD3] dark:border-[#332D27] rounded text-[#1A1816] dark:text-[#F5F1EB]">
+                              #{idx + 1}
+                            </span>
                             <span className="font-semibold text-[#9E1B24] dark:text-[#E0525C]">
                               {item.published ? t.published : t.draft}
                             </span>
@@ -1424,7 +1647,25 @@ export function BoardPortalModal({
                             )}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || reorderingNews}
+                            aria-label={`${t.moveUp}: ${item.titleDe}`}
+                            onClick={() => handleMoveNews(item.id, 'up')}
+                            className="p-2 border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === sortedNews.length - 1 || reorderingNews}
+                            aria-label={`${t.moveDown}: ${item.titleDe}`}
+                            onClick={() => handleMoveNews(item.id, 'down')}
+                            className="p-2 border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             aria-label={`${t.edit} ${item.titleDe}`}
@@ -1440,6 +1681,7 @@ export function BoardPortalModal({
                                 date: item.date,
                                 category: item.category,
                                 published: item.published,
+                                sortOrder: item.sortOrder ?? idx + 1,
                               });
                               setShowNewsForm(true);
                             }}
@@ -1491,6 +1733,7 @@ export function BoardPortalModal({
                           imageUrl: HERO_IMAGE,
                           year: '2026',
                           published: true,
+                          sortOrder: getNextSortOrder(sortedGallery),
                         });
                         setShowGalleryForm(true);
                       }}
@@ -1513,7 +1756,7 @@ export function BoardPortalModal({
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {gallery.map((item) => (
+                    {sortedGallery.map((item, idx) => (
                       <div
                         key={item.id}
                         className="p-3.5 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex items-center justify-between gap-3"
@@ -1526,8 +1769,13 @@ export function BoardPortalModal({
                             className="w-14 h-14 object-cover rounded-lg border border-[#E4DDD3] dark:border-[#332D27] shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="text-xs text-[#9E1B24] dark:text-[#E0525C] font-semibold">
-                              {item.published ? t.published : t.draft} · {item.region}
+                            <p className="flex items-center gap-1.5 text-xs text-[#9E1B24] dark:text-[#E0525C] font-semibold tabular-nums">
+                              <span className="px-1.5 py-0.5 text-[11px] bg-[#FAF8F5] dark:bg-[#25211D] border border-[#E4DDD3] dark:border-[#332D27] rounded text-[#1A1816] dark:text-[#F5F1EB]">
+                                #{idx + 1}
+                              </span>
+                              <span className="truncate">
+                                {item.published ? t.published : t.draft} · {item.region}
+                              </span>
                             </p>
                             <p className="font-serif text-base font-semibold text-[#1A1816] dark:text-[#F5F1EB] truncate">
                               {getLocalizedField(
@@ -1538,7 +1786,25 @@ export function BoardPortalModal({
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || reorderingGallery}
+                            aria-label={`${t.moveUp}: ${item.titleDe}`}
+                            onClick={() => handleMoveGallery(item.id, 'up')}
+                            className="p-1.5 border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === sortedGallery.length - 1 || reorderingGallery}
+                            aria-label={`${t.moveDown}: ${item.titleDe}`}
+                            onClick={() => handleMoveGallery(item.id, 'down')}
+                            className="p-1.5 border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             aria-label={`${t.edit} ${item.titleDe}`}
@@ -1556,10 +1822,11 @@ export function BoardPortalModal({
                                 imageUrl: item.imageUrl,
                                 year: item.year,
                                 published: item.published,
+                                sortOrder: item.sortOrder ?? idx + 1,
                               });
                               setShowGalleryForm(true);
                             }}
-                            className="p-2 border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] cursor-pointer"
+                            className="p-1.5 border border-[#E4DDD3] dark:border-[#332D27] text-[#1A1816] dark:text-[#F5F1EB] rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-[#25211D] cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -1576,7 +1843,7 @@ export function BoardPortalModal({
                                 setActionError(t.actionError);
                               }
                             }}
-                            className="p-2 border border-[#E4DDD3] dark:border-[#332D27] text-[#9E1B24] dark:text-[#E0525C] rounded-lg hover:bg-[#9E1B24]/5 dark:hover:bg-[#9E1B24]/15 cursor-pointer"
+                            className="p-1.5 border border-[#E4DDD3] dark:border-[#332D27] text-[#9E1B24] dark:text-[#E0525C] rounded-lg hover:bg-[#9E1B24]/5 dark:hover:bg-[#9E1B24]/15 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1594,13 +1861,21 @@ export function BoardPortalModal({
                   joinGroups={joinTranslations.groups}
                   language={language}
                   settings={settings}
-                  inquiries={inquiries}
+                  inquiries={scopedInquiries}
+                  isSuperAdmin={isSuperAdmin}
+                  allowedInquiryGroups={allowedInquiryGroups}
                   manageableMemberGroups={manageableGroups}
+                  mailStatus={mailStatus}
                   onStatusChange={async (id, status) => {
                     setActionError('');
                     setFeedback('');
+                    const targetInq = scopedInquiries.find((item) => item.id === id);
+                    if (!targetInq || !canViewInquiryGroup(authScope, targetInq.group)) {
+                      setActionError(t.actionError);
+                      return;
+                    }
                     try {
-                      await updateInquiryStatus(id, status);
+                      await updateInquiryStatus(id, status, targetInq.resolvedAt);
                       await loadAdminData();
                     } catch {
                       setActionError(t.actionError);
@@ -1609,6 +1884,11 @@ export function BoardPortalModal({
                   onDeleteInquiry={async (id) => {
                     setActionError('');
                     setFeedback('');
+                    const targetInq = scopedInquiries.find((item) => item.id === id);
+                    if (!targetInq || !canViewInquiryGroup(authScope, targetInq.group)) {
+                      setActionError(t.actionError);
+                      return;
+                    }
                     try {
                       await deleteInquiryAdmin(id);
                       await loadAdminData();
@@ -1619,8 +1899,13 @@ export function BoardPortalModal({
                   onSaveReply={async (id, payload) => {
                     setActionError('');
                     setFeedback('');
+                    const targetInq = scopedInquiries.find((item) => item.id === id);
+                    if (!targetInq || !canViewInquiryGroup(authScope, targetInq.group)) {
+                      setActionError(t.actionError);
+                      return;
+                    }
                     try {
-                      await replyToInquiryAdmin(id, payload);
+                      await replyToInquiryAdmin(id, payload, targetInq.resolvedAt);
                       setFeedback(t.inquiryTools.replySavedMsg);
                       await loadAdminData();
                     } catch {
@@ -1637,7 +1922,10 @@ export function BoardPortalModal({
                       inq.group === 'tambura'
                         ? inq.group
                         : 'adults';
-                    if (!canManageMemberGroup({ isSuperAdmin, permissions, memberGroups }, mappedGroup)) {
+                    if (
+                      !canViewInquiryGroup(authScope, inq.group) ||
+                      !canManageMemberGroup(authScope, mappedGroup)
+                    ) {
                       setActionError(t.actionError);
                       return;
                     }
@@ -1653,7 +1941,7 @@ export function BoardPortalModal({
                         note: inq.preferredDate ? `Probetraining (${inq.preferredDate})` : '',
                       });
                       if (inq.status === 'new') {
-                        await updateInquiryStatus(inq.id, 'resolved');
+                        await updateInquiryStatus(inq.id, 'resolved', inq.resolvedAt);
                       }
                       setFeedback(t.overview.memberAdded);
                       await loadAdminData();
@@ -1880,11 +2168,12 @@ export function BoardPortalModal({
                                     checked={checked}
                                     onChange={(e) => {
                                       const nextChecked = e.target.checked;
-                                      setInvitePerms({
+                                      const nextPerms = {
                                         ...invitePerms,
                                         [key]: nextChecked,
-                                      });
-                                      if (key === 'manageMembers' && !nextChecked) {
+                                      };
+                                      setInvitePerms(nextPerms);
+                                      if (!nextPerms.manageMembers && !nextPerms.manageInquiries) {
                                         setInviteMemberGroups([]);
                                       }
                                     }}
@@ -1895,7 +2184,8 @@ export function BoardPortalModal({
                             })}
                           </div>
 
-                          {isSuperAdmin && invitePerms.manageMembers && (
+                          {isSuperAdmin &&
+                            (invitePerms.manageMembers || invitePerms.manageInquiries) && (
                             <div className="flex flex-wrap items-center gap-2 pt-1 pl-2 border-l-2 border-[#9E1B24]/30 dark:border-[#E0525C]/40">
                               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5C554E] dark:text-[#B5ACA3] mr-1">
                                 {t.memberGroupsHeading}:
@@ -2049,7 +2339,7 @@ export function BoardPortalModal({
                                         })}
                                       </div>
 
-                                      {memberPerms.manageMembers && (
+                                      {(memberPerms.manageMembers || memberPerms.manageInquiries) && (
                                         <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l-2 border-[#9E1B24]/30 dark:border-[#E0525C]/40">
                                           <span className="text-[11px] font-semibold text-[#5C554E] dark:text-[#B5ACA3] mr-1">
                                             {t.memberGroupsHeading}:
@@ -2176,11 +2466,12 @@ export function BoardPortalModal({
                                     checked={checked}
                                     onChange={(e) => {
                                       const nextChecked = e.target.checked;
-                                      setUidPerms({
+                                      const nextPerms = {
                                         ...uidPerms,
                                         [key]: nextChecked,
-                                      });
-                                      if (key === 'manageMembers' && !nextChecked) {
+                                      };
+                                      setUidPerms(nextPerms);
+                                      if (!nextPerms.manageMembers && !nextPerms.manageInquiries) {
                                         setUidMemberGroups([]);
                                       }
                                     }}
@@ -2191,7 +2482,8 @@ export function BoardPortalModal({
                             })}
                           </div>
 
-                          {isSuperAdmin && uidPerms.manageMembers && (
+                          {isSuperAdmin &&
+                            (uidPerms.manageMembers || uidPerms.manageInquiries) && (
                             <div className="flex flex-wrap items-center gap-2 pt-1 pl-2 border-l-2 border-[#9E1B24]/30 dark:border-[#E0525C]/40">
                               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5C554E] dark:text-[#B5ACA3] mr-1">
                                 {t.memberGroupsHeading}:
@@ -2334,7 +2626,7 @@ export function BoardPortalModal({
                                       })}
                                     </div>
 
-                                    {memberPerms.manageMembers && (
+                                    {(memberPerms.manageMembers || memberPerms.manageInquiries) && (
                                       <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l-2 border-[#9E1B24]/30 dark:border-[#E0525C]/40">
                                         <span className="text-[11px] font-semibold text-[#5C554E] dark:text-[#B5ACA3] mr-1">
                                           {t.memberGroupsHeading}:

@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -53,6 +54,7 @@ import {
   sanitizeNewsPayload,
   sanitizePermissionsForActor,
   sanitizeSiteSettingsPayload,
+  sanitizeSortOrder,
   SUPER_ADMIN_PERMISSIONS,
 } from '../utils/clubLogic';
 
@@ -148,22 +150,71 @@ export async function submitPublicInquiry(input: InquiryFormInput): Promise<stri
   }
 }
 
-export async function fetchInquiriesAdmin(): Promise<InquiryItem[]> {
+export async function fetchInquiriesAdmin(options?: {
+  isSuperAdmin?: boolean;
+  allowedGroups?: ClubMemberGroup[];
+}): Promise<InquiryItem[]> {
   const path = 'inquiries';
   try {
-    const q = query(collection(db, path), limit(50));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InquiryItem, 'id'>) }));
+    if (options?.isSuperAdmin) {
+      const q = query(collection(db, path), limit(50));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InquiryItem, 'id'>) }));
+    }
+
+    const groups = normalizeMemberGroups(options?.allowedGroups ?? []);
+    if (groups.length === 0) {
+      return [];
+    }
+
+    const snaps = await Promise.all(
+      groups.map((group) =>
+        getDocs(query(collection(db, path), where('group', '==', group), limit(50))),
+      ),
+    );
+
+    const byId = new Map<string, InquiryItem>();
+    for (const snap of snaps) {
+      for (const d of snap.docs) {
+        byId.set(d.id, { id: d.id, ...(d.data() as Omit<InquiryItem, 'id'>) });
+      }
+    }
+    return Array.from(byId.values());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
-export async function updateInquiryStatus(id: string, status: InquiryStatus): Promise<void> {
+export async function updateInquiryStatus(
+  id: string,
+  status: InquiryStatus,
+  existingResolvedAt?: unknown,
+): Promise<void> {
+  const path = `inquiries/${id}`;
+  const updates: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (status === 'resolved') {
+    if (!existingResolvedAt) {
+      updates.resolvedAt = serverTimestamp();
+    }
+  } else {
+    updates.resolvedAt = deleteField();
+    updates.retentionWarningSentAt = deleteField();
+  }
+  try {
+    await updateDoc(doc(db, 'inquiries', id), updates);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markInquiryRetentionWarningSent(id: string): Promise<void> {
   const path = `inquiries/${id}`;
   try {
     await updateDoc(doc(db, 'inquiries', id), {
-      status,
+      retentionWarningSentAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -183,6 +234,7 @@ export async function deleteInquiryAdmin(id: string): Promise<void> {
 export async function replyToInquiryAdmin(
   id: string,
   payload: { status: InquiryStatus; replySubject: string; replyMessage: string },
+  existingResolvedAt?: unknown,
 ): Promise<void> {
   const actor = auth.currentUser;
   if (!actor) throw new Error('Not authenticated');
@@ -190,26 +242,59 @@ export async function replyToInquiryAdmin(
   const cleanSubject = payload.replySubject.trim().slice(0, 200);
   const cleanMessage = payload.replyMessage.trim().slice(0, 2500);
   const actorLabel = (actor.email || actor.displayName || 'Vorstand').trim().slice(0, 160);
+  const updates: Record<string, unknown> = {
+    status: payload.status,
+    replySubject: cleanSubject,
+    replyMessage: cleanMessage,
+    repliedByEmail: actorLabel,
+    repliedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (payload.status === 'resolved') {
+    if (!existingResolvedAt) {
+      updates.resolvedAt = serverTimestamp();
+    }
+  } else {
+    updates.resolvedAt = deleteField();
+    updates.retentionWarningSentAt = deleteField();
+  }
   try {
-    await updateDoc(doc(db, 'inquiries', id), {
-      status: payload.status,
-      replySubject: cleanSubject,
-      replyMessage: cleanMessage,
-      repliedByEmail: actorLabel,
-      repliedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'inquiries', id), updates);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-export async function fetchClubMembersAdmin(): Promise<ClubMember[]> {
+export async function fetchClubMembersAdmin(options?: {
+  isSuperAdmin?: boolean;
+  allowedGroups?: ClubMemberGroup[];
+}): Promise<ClubMember[]> {
   const path = 'clubMembers';
   try {
-    const q = query(collection(db, path), limit(200));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMember, 'id'>) }));
+    if (options?.isSuperAdmin) {
+      const q = query(collection(db, path), limit(200));
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMember, 'id'>) }));
+    }
+
+    const groups = normalizeMemberGroups(options?.allowedGroups ?? []);
+    if (groups.length === 0) {
+      return [];
+    }
+
+    const snaps = await Promise.all(
+      groups.map((group) =>
+        getDocs(query(collection(db, path), where('group', '==', group), limit(200))),
+      ),
+    );
+
+    const byId = new Map<string, ClubMember>();
+    for (const snap of snaps) {
+      for (const d of snap.docs) {
+        byId.set(d.id, { id: d.id, ...(d.data() as Omit<ClubMember, 'id'>) });
+      }
+    }
+    return Array.from(byId.values());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -341,6 +426,27 @@ export async function deleteNewsAdmin(id: string): Promise<void> {
   }
 }
 
+export async function reorderNewsAdmin(
+  updates: { id: string; sortOrder: number }[],
+): Promise<void> {
+  if (updates.length === 0) return;
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Not authenticated');
+  const path = 'news';
+  try {
+    const batch = writeBatch(db);
+    for (const entry of updates) {
+      batch.update(doc(db, 'news', entry.id), {
+        sortOrder: sanitizeSortOrder(entry.sortOrder, 1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function saveGalleryAdmin(
   item: Omit<GalleryItem, 'id' | 'authorUid'>,
   existingId?: string,
@@ -380,6 +486,27 @@ export async function deleteGalleryAdmin(id: string): Promise<void> {
     await deleteDoc(doc(db, 'gallery', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function reorderGalleryAdmin(
+  updates: { id: string; sortOrder: number }[],
+): Promise<void> {
+  if (updates.length === 0) return;
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Not authenticated');
+  const path = 'gallery';
+  try {
+    const batch = writeBatch(db);
+    for (const entry of updates) {
+      batch.update(doc(db, 'gallery', entry.id), {
+        sortOrder: sanitizeSortOrder(entry.sortOrder, 1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -428,7 +555,7 @@ export async function getBoardAuthState(
     combined.manageMembers = combined.manageMembers || p.manageMembers;
     combined.manageSettings = combined.manageSettings || p.manageSettings;
     combined.manageAccess = combined.manageAccess || p.manageAccess;
-    if (p.manageMembers) {
+    if (p.manageMembers || p.manageInquiries) {
       for (const g of normalizeMemberGroups(rawGroups)) {
         mergedGroups.add(g);
       }
@@ -470,7 +597,7 @@ export async function getBoardAuthState(
     isSuperAdmin: false,
     permissions: found ? combined : { ...EMPTY_PERMISSIONS },
     memberGroups:
-      found && combined.manageMembers
+      found && (combined.manageMembers || combined.manageInquiries)
         ? ALL_MEMBER_GROUPS.filter((g) => mergedGroups.has(g))
         : [],
   };
@@ -509,7 +636,7 @@ export async function addBoardInvite(
   const sanitizedPerms = sanitizePermissionsForActor(permissions, isSuper);
   const sanitizedGroups = sanitizeMemberGroupsForActor(
     memberGroups,
-    sanitizedPerms.manageMembers,
+    sanitizedPerms.manageMembers || sanitizedPerms.manageInquiries,
     isSuper,
   );
   try {
@@ -543,7 +670,7 @@ export async function updateBoardInvitePermissions(
   const normalized = sanitizePermissionsForActor(permissions, isSuper);
   const sanitizedGroups = sanitizeMemberGroupsForActor(
     memberGroups,
-    normalized.manageMembers,
+    normalized.manageMembers || normalized.manageInquiries,
     isSuper,
   );
   try {
@@ -605,7 +732,7 @@ export async function addAdminMemberByUid(
   const sanitizedPerms = sanitizePermissionsForActor(permissions, isSuper);
   const sanitizedGroups = sanitizeMemberGroupsForActor(
     memberGroups,
-    sanitizedPerms.manageMembers,
+    sanitizedPerms.manageMembers || sanitizedPerms.manageInquiries,
     isSuper,
   );
   const path = `admins/${cleanUid}`;
@@ -642,7 +769,7 @@ export async function updateAdminMemberPermissions(
   const normalized = sanitizePermissionsForActor(permissions, isSuper);
   const sanitizedGroups = sanitizeMemberGroupsForActor(
     memberGroups,
-    normalized.manageMembers,
+    normalized.manageMembers || normalized.manageInquiries,
     isSuper,
   );
   try {

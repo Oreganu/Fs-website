@@ -1,33 +1,49 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import type { TranslationBundle } from '../data/translations';
-import type { BoardStatistics, InquiryGroup } from '../types/club';
+import type { BoardStatistics, ClubMemberGroup, InquiryGroup } from '../types/club';
 
 interface BoardOverviewTabProps {
   t: TranslationBundle['board'];
   joinGroups: TranslationBundle['join']['groups'];
   stats: BoardStatistics;
+  isSuperAdmin: boolean;
+  visibleGroups: InquiryGroup[];
+  manageableMemberGroups: ClubMemberGroup[];
+  allowedInquiryGroups: InquiryGroup[];
   canViewMembers: boolean;
   canViewInquiries: boolean;
   canManageAccess: boolean;
+  canViewEvents: boolean;
+  canViewNews: boolean;
+  canViewGallery: boolean;
   onOpenMembersTab?: () => void;
 }
-
-const INQUIRY_GROUPS: InquiryGroup[] = ['children', 'youth', 'adults', 'tambura', 'general'];
 
 export function BoardOverviewTab({
   t,
   joinGroups,
   stats,
+  isSuperAdmin,
+  visibleGroups,
+  manageableMemberGroups,
+  allowedInquiryGroups,
   canViewMembers,
   canViewInquiries,
   canManageAccess,
+  canViewEvents,
+  canViewNews,
+  canViewGallery,
   onOpenMembersTab,
 }: BoardOverviewTabProps) {
   const maxGroupCount = Math.max(
     1,
-    ...INQUIRY_GROUPS.map((g) => {
-      const mCount = canViewMembers && g !== 'general' ? stats.membersByGroup[g] : 0;
-      const iCount = canViewInquiries ? stats.inquiriesByGroup[g] : 0;
+    ...visibleGroups.map((g) => {
+      const mCount =
+        canViewMembers && g !== 'general' && manageableMemberGroups.includes(g as ClubMemberGroup)
+          ? stats.membersByGroup[g as ClubMemberGroup]
+          : 0;
+      const iCount =
+        canViewInquiries && allowedInquiryGroups.includes(g) ? stats.inquiriesByGroup[g] : 0;
       return Math.max(mCount, iCount);
     }),
   );
@@ -36,11 +52,48 @@ export function BoardOverviewTab({
     1,
     stats.inquiriesByStatus.new,
     stats.inquiriesByStatus.contacted,
-    stats.inquiriesByStatus.resolved,
   );
 
   return (
     <div className="space-y-6">
+      {/* Scope Banner */}
+      {(canViewMembers || canViewInquiries) && (
+        <div className="px-4 py-3 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#5C554E] dark:text-[#B5ACA3]">
+              <ShieldCheck
+                className="w-3.5 h-3.5 text-[#9E1B24] dark:text-[#E0525C]"
+                aria-hidden="true"
+              />
+              <span>{t.overview.allowedGroupsLabel}:</span>
+            </span>
+            {isSuperAdmin ? (
+              <span className="px-2 py-0.5 font-semibold rounded border bg-[#14532D]/10 dark:bg-[#14532D]/30 text-[#14532D] dark:text-[#6EE7B7] border-[#14532D]/25 dark:border-[#6EE7B7]/30">
+                {t.overview.allGroupsLabel}
+              </span>
+            ) : visibleGroups.length > 0 ? (
+              visibleGroups.map((g) => (
+                <span
+                  key={g}
+                  className="px-2 py-0.5 font-semibold rounded border bg-[#FAF8F5] dark:bg-[#25211D] text-[#1A1816] dark:text-[#F5F1EB] border-[#E4DDD3] dark:border-[#332D27]"
+                >
+                  {g === 'tambura' ? t.overview.groupTambura : joinGroups[g]}
+                </span>
+              ))
+            ) : (
+              <span className="text-[#B45309] dark:text-[#FBBF24]">
+                {t.overview.noAssignedGroupsHint}
+              </span>
+            )}
+          </div>
+          {!isSuperAdmin && visibleGroups.length > 0 && (
+            <span className="text-[11px] text-[#5C554E] dark:text-[#B5ACA3]">
+              {t.overview.scopedStatsHint}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Top 4 KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 bg-white dark:bg-[#1D1A17] border border-[#E4DDD3] dark:border-[#332D27] rounded-xl flex flex-col justify-between gap-2">
@@ -100,7 +153,9 @@ export function BoardOverviewTab({
             {canViewInquiries ? stats.openInquiries : '—'}
           </p>
           <p className="text-xs text-[#5C554E] dark:text-[#B5ACA3] tabular-nums">
-            {t.overview.resolutionRateSub}: {canViewInquiries ? `${stats.resolutionRatePct}%` : '—'}
+            {t.statusLabels.new}: {canViewInquiries ? stats.inquiriesByStatus.new : '—'} ·{' '}
+            {t.statusLabels.contacted}:{' '}
+            {canViewInquiries ? stats.inquiriesByStatus.contacted : '—'}
           </p>
         </div>
       </div>
@@ -125,64 +180,77 @@ export function BoardOverviewTab({
             )}
           </div>
 
-          <div className="space-y-3">
-            {INQUIRY_GROUPS.filter((g) => g !== 'general' || canViewInquiries).map((g) => {
-              const memberCount = canViewMembers && g !== 'general' ? stats.membersByGroup[g] : 0;
-              const inquiryCount = canViewInquiries ? stats.inquiriesByGroup[g] : 0;
-              const memberPct = Math.round((memberCount / maxGroupCount) * 100);
-              const inquiryPct = Math.round((inquiryCount / maxGroupCount) * 100);
+          {visibleGroups.length === 0 ? (
+            <p className="text-xs text-[#5C554E] dark:text-[#B5ACA3]">
+              {t.overview.noAssignedGroupsHint}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {visibleGroups.map((g) => {
+                const showGroupMembers =
+                  canViewMembers &&
+                  g !== 'general' &&
+                  manageableMemberGroups.includes(g as ClubMemberGroup);
+                const showGroupInquiries = canViewInquiries && allowedInquiryGroups.includes(g);
+                const memberCount = showGroupMembers
+                  ? stats.membersByGroup[g as ClubMemberGroup]
+                  : 0;
+                const inquiryCount = showGroupInquiries ? stats.inquiriesByGroup[g] : 0;
+                const memberPct = Math.round((memberCount / maxGroupCount) * 100);
+                const inquiryPct = Math.round((inquiryCount / maxGroupCount) * 100);
 
-              return (
-                <div key={g} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className="font-semibold text-[#1A1816] dark:text-[#F5F1EB] truncate">
-                      {joinGroups[g]}
-                    </span>
-                    <span className="text-[#5C554E] dark:text-[#B5ACA3] tabular-nums whitespace-nowrap shrink-0">
-                      {canViewMembers && g !== 'general' && (
-                        <>
-                          <strong className="text-[#1A1816] dark:text-[#F5F1EB]">
-                            {memberCount}
-                          </strong>{' '}
-                          {t.overview.membersColLabel}
-                          {canViewInquiries ? ' · ' : ''}
-                        </>
-                      )}
-                      {canViewInquiries && (
-                        <>
-                          <strong className="text-[#9E1B24] dark:text-[#E0525C]">
-                            {inquiryCount}
-                          </strong>{' '}
-                          {t.overview.inquiriesColLabel}
-                        </>
-                      )}
-                    </span>
-                  </div>
+                return (
+                  <div key={g} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <span className="font-semibold text-[#1A1816] dark:text-[#F5F1EB] truncate">
+                        {g === 'tambura' ? t.overview.groupTambura : joinGroups[g]}
+                      </span>
+                      <span className="text-[#5C554E] dark:text-[#B5ACA3] tabular-nums whitespace-nowrap shrink-0">
+                        {showGroupMembers && (
+                          <>
+                            <strong className="text-[#1A1816] dark:text-[#F5F1EB]">
+                              {memberCount}
+                            </strong>{' '}
+                            {t.overview.membersColLabel}
+                            {showGroupInquiries ? ' · ' : ''}
+                          </>
+                        )}
+                        {showGroupInquiries && (
+                          <>
+                            <strong className="text-[#9E1B24] dark:text-[#E0525C]">
+                              {inquiryCount}
+                            </strong>{' '}
+                            {t.overview.inquiriesColLabel}
+                          </>
+                        )}
+                      </span>
+                    </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {canViewMembers && g !== 'general' ? (
-                      <div className="h-1.5 rounded-full bg-[#FAF8F5] dark:bg-[#141210] overflow-hidden border border-[#E4DDD3]/70 dark:border-[#332D27]/70">
-                        <div
-                          className="h-full bg-[#1A1816] dark:bg-[#D6CFC6] transition-all duration-200"
-                          style={{ width: `${memberPct}%` }}
-                        />
-                      </div>
-                    ) : (
-                      <div className="h-1.5" />
-                    )}
-                    {canViewInquiries && (
-                      <div className="h-1.5 rounded-full bg-[#FAF8F5] dark:bg-[#141210] overflow-hidden border border-[#E4DDD3]/70 dark:border-[#332D27]/70">
-                        <div
-                          className="h-full bg-[#9E1B24] dark:bg-[#E0525C] transition-all duration-200"
-                          style={{ width: `${inquiryPct}%` }}
-                        />
-                      </div>
-                    )}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {showGroupMembers ? (
+                        <div className="h-1.5 rounded-full bg-[#FAF8F5] dark:bg-[#141210] overflow-hidden border border-[#E4DDD3]/70 dark:border-[#332D27]/70">
+                          <div
+                            className="h-full bg-[#1A1816] dark:bg-[#D6CFC6] transition-all duration-200"
+                            style={{ width: `${memberPct}%` }}
+                          />
+                        </div>
+                      ) : (
+                        <div className="h-1.5" />
+                      )}
+                      {showGroupInquiries && (
+                        <div className="h-1.5 rounded-full bg-[#FAF8F5] dark:bg-[#141210] overflow-hidden border border-[#E4DDD3]/70 dark:border-[#332D27]/70">
+                          <div
+                            className="h-full bg-[#9E1B24] dark:bg-[#E0525C] transition-all duration-200"
+                            style={{ width: `${inquiryPct}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Status, Languages & Content Summary */}
@@ -201,15 +269,13 @@ export function BoardOverviewTab({
                 </div>
 
                 <div className="space-y-2">
-                  {(['new', 'contacted', 'resolved'] as const).map((statusKey) => {
+                  {(['new', 'contacted'] as const).map((statusKey) => {
                     const count = stats.inquiriesByStatus[statusKey];
                     const widthPct = Math.round((count / maxStatusCount) * 100);
                     const barColor =
-                      statusKey === 'resolved'
-                        ? 'bg-[#14532D] dark:bg-[#34D399]'
-                        : statusKey === 'contacted'
-                          ? 'bg-[#B45309] dark:bg-[#FBBF24]'
-                          : 'bg-[#9E1B24] dark:bg-[#E0525C]';
+                      statusKey === 'contacted'
+                        ? 'bg-[#B45309] dark:bg-[#FBBF24]'
+                        : 'bg-[#9E1B24] dark:bg-[#E0525C]';
 
                     return (
                       <div key={statusKey} className="space-y-1">
@@ -268,7 +334,7 @@ export function BoardOverviewTab({
                   {t.overview.eventsPublished}
                 </p>
                 <p className="font-serif text-lg font-semibold text-[#1A1816] dark:text-[#F5F1EB] tabular-nums">
-                  {stats.publishedEvents}/{stats.totalEvents}
+                  {canViewEvents ? `${stats.publishedEvents}/${stats.totalEvents}` : '—'}
                 </p>
               </div>
               <div className="py-2 px-3 bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] rounded-lg">
@@ -276,7 +342,7 @@ export function BoardOverviewTab({
                   {t.overview.newsPublished}
                 </p>
                 <p className="font-serif text-lg font-semibold text-[#1A1816] dark:text-[#F5F1EB] tabular-nums">
-                  {stats.publishedNews}/{stats.totalNews}
+                  {canViewNews ? `${stats.publishedNews}/${stats.totalNews}` : '—'}
                 </p>
               </div>
               <div className="py-2 px-3 bg-[#FAF8F5] dark:bg-[#141210] border border-[#E4DDD3] dark:border-[#332D27] rounded-lg">
@@ -284,7 +350,7 @@ export function BoardOverviewTab({
                   {t.overview.galleryPublished}
                 </p>
                 <p className="font-serif text-lg font-semibold text-[#1A1816] dark:text-[#F5F1EB] tabular-nums">
-                  {stats.publishedGallery}/{stats.totalGallery}
+                  {canViewGallery ? `${stats.publishedGallery}/${stats.totalGallery}` : '—'}
                 </p>
               </div>
             </div>

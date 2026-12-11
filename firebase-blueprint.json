@@ -51,6 +51,7 @@
         "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "category": { "type": "string", "enum": ["announcement", "report", "heritage"] },
         "published": { "type": "boolean" },
+        "sortOrder": { "type": "integer", "description": "Optional manual display order index (lower values appear first)." },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -86,6 +87,7 @@
         "imageUrl": { "type": "string", "minLength": 1, "maxLength": 850000 },
         "year": { "type": "string", "maxLength": 20 },
         "published": { "type": "boolean" },
+        "sortOrder": { "type": "integer", "description": "Optional manual display order index (lower values appear first)." },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -109,7 +111,7 @@
     },
     "Inquiry": {
       "title": "Inquiry",
-      "description": "Membership / trial practice application or general contact message containing visitor PII.",
+      "description": "Membership / trial practice application or general contact message containing visitor PII; resolved inquiries are auto-deleted after 6 months following a prior warning email.",
       "type": "object",
       "properties": {
         "type": { "type": "string", "enum": ["trial", "contact"] },
@@ -125,6 +127,8 @@
         "replyMessage": { "type": "string", "maxLength": 2500 },
         "repliedByEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
         "repliedAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "retentionWarningSentAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -217,7 +221,7 @@
         },
         "memberGroups": {
           "type": "array",
-          "description": "Sections (children, youth, adults, tambura) for which this admin can add/edit/delete members when manageMembers is enabled."
+          "description": "Sections (children, youth, adults, tambura) for which this admin can manage members, view/manage inquiries, and see section statistics."
         },
         "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -238,7 +242,7 @@
         },
         "memberGroups": {
           "type": "array",
-          "description": "Sections (children, youth, adults, tambura) for which this admin can add/edit/delete members when manageMembers is enabled."
+          "description": "Sections (children, youth, adults, tambura) for which this admin can manage members, view/manage inquiries, and see section statistics."
         },
         "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -262,11 +266,11 @@
     },
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/Inquiry" },
-      "description": "Visitor trial-training and contact requests (PII); public create-only, board admin read/reply/update/delete."
+      "description": "Visitor trial-training and contact requests (PII); public create-only, board admin read/reply/update/delete scoped by assigned sections (all sections including general for Super Admin)."
     },
     "/clubMembers/{memberId}": {
       "schema": { "$ref": "#/entities/ClubMember" },
-      "description": "Active and passive ensemble members (dancers and musicians) tracked by the board (PII); board read/write only."
+      "description": "Active and passive ensemble members (dancers and musicians) tracked by the board (PII); board read/write/export scoped by assigned sections (all sections for Super Admin)."
     },
     "/siteSettings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },

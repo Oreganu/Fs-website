@@ -162,6 +162,7 @@ export const DEFAULT_NEWS: NewsItem[] = [
     date: '2026-10-18',
     category: 'heritage',
     published: true,
+    sortOrder: 2,
   },
   {
     id: 'seed-news-new-season',
@@ -177,6 +178,7 @@ export const DEFAULT_NEWS: NewsItem[] = [
     date: '2026-11-24',
     category: 'announcement',
     published: true,
+    sortOrder: 1,
   },
 ];
 
@@ -195,6 +197,7 @@ export const DEFAULT_GALLERY: GalleryItem[] = [
     imageUrl: HERO_IMAGE,
     year: '2025',
     published: true,
+    sortOrder: 1,
   },
   {
     id: 'seed-gal-costume',
@@ -212,6 +215,7 @@ export const DEFAULT_GALLERY: GalleryItem[] = [
     imageUrl: COSTUME_IMAGE,
     year: '2026',
     published: true,
+    sortOrder: 2,
   },
   {
     id: 'seed-gal-rehearsal',
@@ -229,6 +233,7 @@ export const DEFAULT_GALLERY: GalleryItem[] = [
     imageUrl: REHEARSAL_IMAGE,
     year: '2026',
     published: true,
+    sortOrder: 3,
   },
   {
     id: 'seed-gal-tambura',
@@ -246,6 +251,7 @@ export const DEFAULT_GALLERY: GalleryItem[] = [
     imageUrl: TAMBURA_IMAGE,
     year: '2026',
     published: true,
+    sortOrder: 4,
   },
   {
     id: 'seed-gal-procession',
@@ -263,5 +269,6 @@ export const DEFAULT_GALLERY: GalleryItem[] = [
     imageUrl: HERITAGE_IMAGE,
     year: '2024',
     published: true,
+    sortOrder: 5,
   },
 ];

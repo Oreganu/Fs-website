@@ -74,10 +74,10 @@ service cloud.firestore {
         && groups.hasOnly(['children', 'youth', 'adults', 'tambura']);
     }
 
-    function dataHasMemberGroup(data, group) {
+    function dataHasAssignedGroup(data, perm, group) {
       return ('permissions' in data)
-        && ('manageMembers' in data.permissions)
-        && data.permissions.manageMembers == true
+        && (perm in data.permissions)
+        && data.permissions[perm] == true
         && ('memberGroups' in data)
         && data.memberGroups is list
         && group in data.memberGroups;
@@ -86,8 +86,16 @@ service cloud.firestore {
     function canManageMemberGroup(group) {
       return isSuperAdmin()
         || (group in ['children', 'youth', 'adults', 'tambura'] && (
-          (isSignedIn() && exists(adminDocPath()) && dataHasMemberGroup(get(adminDocPath()).data, group))
-          || (isVerifiedUser() && exists(inviteDocPath()) && dataHasMemberGroup(get(inviteDocPath()).data, group))
+          (isSignedIn() && exists(adminDocPath()) && dataHasAssignedGroup(get(adminDocPath()).data, 'manageMembers', group))
+          || (isVerifiedUser() && exists(inviteDocPath()) && dataHasAssignedGroup(get(inviteDocPath()).data, 'manageMembers', group))
+        ));
+    }
+
+    function canAccessInquiryGroup(group) {
+      return isSuperAdmin()
+        || (group in ['children', 'youth', 'adults', 'tambura'] && (
+          (isSignedIn() && exists(adminDocPath()) && dataHasAssignedGroup(get(adminDocPath()).data, 'manageInquiries', group))
+          || (isVerifiedUser() && exists(inviteDocPath()) && dataHasAssignedGroup(get(inviteDocPath()).data, 'manageInquiries', group))
         ));
     }
 
@@ -139,7 +147,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'titleDe', 'titleHr', 'titleEn',
           'summaryDe', 'summaryHr', 'summaryEn',
-          'date', 'category', 'published',
+          'date', 'category', 'published', 'sortOrder',
           'authorUid', 'createdAt', 'updatedAt'
         ])
         && data.titleDe is string && data.titleDe.size() >= 1 && data.titleDe.size() <= 160
@@ -151,6 +159,7 @@ service cloud.firestore {
         && isValidDateString(data.date)
         && data.category in ['announcement', 'report', 'heritage']
         && data.published is bool
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100000))
         && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -166,7 +175,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'titleDe', 'titleHr', 'titleEn',
           'captionDe', 'captionHr', 'captionEn',
-          'category', 'region', 'imageUrl', 'year', 'published',
+          'category', 'region', 'imageUrl', 'year', 'published', 'sortOrder',
           'authorUid', 'createdAt', 'updatedAt'
         ])
         && data.titleDe is string && data.titleDe.size() >= 1 && data.titleDe.size() <= 140
@@ -180,6 +189,7 @@ service cloud.firestore {
         && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 850000
         && data.year is string && data.year.size() <= 20
         && data.published is bool
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100000))
         && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -195,6 +205,7 @@ service cloud.firestore {
           'type', 'name', 'email', 'phone', 'group',
           'preferredDate', 'message', 'language', 'status',
           'replySubject', 'replyMessage', 'repliedByEmail', 'repliedAt',
+          'resolvedAt', 'retentionWarningSentAt',
           'createdAt', 'updatedAt'
         ])
         && data.type in ['trial', 'contact']
@@ -210,6 +221,8 @@ service cloud.firestore {
         && (!('replyMessage' in data) || (data.replyMessage is string && data.replyMessage.size() <= 2500))
         && (!('repliedByEmail' in data) || (data.repliedByEmail is string && data.repliedByEmail.size() <= 160))
         && (!('repliedAt' in data) || data.repliedAt is timestamp)
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp)
+        && (!('retentionWarningSentAt' in data) || data.retentionWarningSentAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -350,7 +363,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'titleDe', 'titleHr', 'titleEn',
           'summaryDe', 'summaryHr', 'summaryEn',
-          'date', 'category', 'published', 'updatedAt'
+          'date', 'category', 'published', 'sortOrder', 'updatedAt'
         ])
         && hasBoardPermission('manageNews');
       allow delete: if isSignedIn() && isValidSlugId(newsId) && hasBoardPermission('manageNews');
@@ -375,15 +388,15 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'titleDe', 'titleHr', 'titleEn',
           'captionDe', 'captionHr', 'captionEn',
-          'category', 'region', 'imageUrl', 'year', 'published', 'updatedAt'
+          'category', 'region', 'imageUrl', 'year', 'published', 'sortOrder', 'updatedAt'
         ])
         && hasBoardPermission('manageGallery');
       allow delete: if isSignedIn() && isValidSlugId(itemId) && hasBoardPermission('manageGallery');
     }
 
     match /inquiries/{inquiryId} {
-      allow get: if isSignedIn() && isValidSlugId(inquiryId) && hasBoardPermission('manageInquiries');
-      allow list: if isSignedIn() && hasBoardPermission('manageInquiries');
+      allow get: if isSignedIn() && isValidSlugId(inquiryId) && canAccessInquiryGroup(existing().group);
+      allow list: if isSignedIn() && canAccessInquiryGroup(existing().group);
       allow create: if isValidSlugId(inquiryId)
         && isValidInquiry(incoming())
         && incoming().status == 'new'
@@ -391,6 +404,8 @@ service cloud.firestore {
         && !('replyMessage' in incoming())
         && !('repliedByEmail' in incoming())
         && !('repliedAt' in incoming())
+        && !('resolvedAt' in incoming())
+        && !('retentionWarningSentAt' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn()
@@ -399,16 +414,18 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (!('repliedAt' in incoming()) || incoming().repliedAt == request.time || (('repliedAt' in existing()) && incoming().repliedAt == existing().repliedAt))
+        && (!('resolvedAt' in incoming()) || incoming().resolvedAt == request.time || (('resolvedAt' in existing()) && incoming().resolvedAt == existing().resolvedAt))
+        && (!('retentionWarningSentAt' in incoming()) || incoming().retentionWarningSentAt == request.time || (('retentionWarningSentAt' in existing()) && incoming().retentionWarningSentAt == existing().retentionWarningSentAt))
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'replySubject', 'replyMessage', 'repliedByEmail', 'repliedAt', 'updatedAt'
+          'status', 'replySubject', 'replyMessage', 'repliedByEmail', 'repliedAt', 'resolvedAt', 'retentionWarningSentAt', 'updatedAt'
         ])
-        && hasBoardPermission('manageInquiries');
-      allow delete: if isSignedIn() && isValidSlugId(inquiryId) && hasBoardPermission('manageInquiries');
+        && canAccessInquiryGroup(existing().group);
+      allow delete: if isSignedIn() && isValidSlugId(inquiryId) && canAccessInquiryGroup(existing().group);
     }
 
     match /clubMembers/{memberId} {
-      allow get: if isSignedIn() && isValidSlugId(memberId) && hasBoardPermission('manageMembers');
-      allow list: if isSignedIn() && hasBoardPermission('manageMembers');
+      allow get: if isSignedIn() && isValidSlugId(memberId) && canManageMemberGroup(existing().group);
+      allow list: if isSignedIn() && canManageMemberGroup(existing().group);
       allow create: if isSignedIn()
         && isValidSlugId(memberId)
         && isValidClubMember(incoming())
